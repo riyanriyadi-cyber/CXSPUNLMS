@@ -5176,7 +5176,7 @@ var require_container = __commonJS({
     var Node2 = require_node();
     var { isClean, my } = require_symbols();
     var AtRule;
-    var parse3;
+    var parse4;
     var Root2;
     var Rule;
     function cleanSource(nodes) {
@@ -5343,7 +5343,7 @@ var require_container = __commonJS({
       }
       normalize(nodes, sample) {
         if (typeof nodes === "string") {
-          nodes = cleanSource(parse3(nodes).nodes);
+          nodes = cleanSource(parse4(nodes).nodes);
         } else if (typeof nodes === "undefined") {
           nodes = [];
         } else if (Array.isArray(nodes)) {
@@ -5552,7 +5552,7 @@ var require_container = __commonJS({
       }
     };
     Container.registerParse = (dependant) => {
-      parse3 = dependant;
+      parse4 = dependant;
     };
     Container.registerRule = (dependant) => {
       Rule = dependant;
@@ -9125,7 +9125,7 @@ var require_parse = __commonJS({
     var Container = require_container();
     var Input = require_input();
     var Parser2 = require_parser();
-    function parse3(css, opts) {
+    function parse4(css, opts) {
       let input = new Input(css, opts);
       let parser = new Parser2(input);
       try {
@@ -9146,9 +9146,9 @@ var require_parse = __commonJS({
       }
       return parser.root;
     }
-    module.exports = parse3;
-    parse3.default = parse3;
-    Container.registerParse(parse3);
+    module.exports = parse4;
+    parse4.default = parse4;
+    Container.registerParse(parse4);
   }
 });
 
@@ -9255,7 +9255,7 @@ var require_lazy_result = __commonJS({
     var Container = require_container();
     var Document2 = require_document();
     var MapGenerator = require_map_generator();
-    var parse3 = require_parse();
+    var parse4 = require_parse();
     var Result2 = require_result();
     var Root2 = require_root();
     var stringify2 = require_stringify();
@@ -9389,7 +9389,7 @@ var require_lazy_result = __commonJS({
             opts.map.prev = css.map;
           }
         } else {
-          let parser = parse3;
+          let parser = parse4;
           if (opts.syntax) parser = opts.syntax.parse;
           if (opts.parser) parser = opts.parser;
           if (parser.parse) parser = parser.parse;
@@ -9780,7 +9780,7 @@ var require_no_work_result = __commonJS({
   "node_modules/postcss/lib/no-work-result.js"(exports, module) {
     "use strict";
     var MapGenerator = require_map_generator();
-    var parse3 = require_parse();
+    var parse4 = require_parse();
     var Result2 = require_result();
     var stringify2 = require_stringify();
     var warnOnce = require_warn_once();
@@ -9808,7 +9808,7 @@ var require_no_work_result = __commonJS({
           return this._root;
         }
         let root;
-        let parser = parse3;
+        let parser = parse4;
         try {
           root = parser(this._css, this._opts);
         } catch (error) {
@@ -9963,7 +9963,7 @@ var require_postcss = __commonJS({
     var LazyResult = require_lazy_result();
     var list = require_list();
     var Node2 = require_node();
-    var parse3 = require_parse();
+    var parse4 = require_parse();
     var Processor = require_processor();
     var Result2 = require_result();
     var Root2 = require_root();
@@ -10008,7 +10008,7 @@ var require_postcss = __commonJS({
       return creator;
     };
     postcss.stringify = stringify2;
-    postcss.parse = parse3;
+    postcss.parse = parse4;
     postcss.fromJSON = fromJSON;
     postcss.list = list;
     postcss.comment = (defaults) => new Comment3(defaults);
@@ -13432,7 +13432,7 @@ function Subscribe(postgres2, options) {
     }
     function data(x2) {
       if (x2[0] === 119) {
-        parse2(x2.subarray(25), state2, sql3.options.parsers, handle2, options.transform);
+        parse3(x2.subarray(25), state2, sql3.options.parsers, handle2, options.transform);
       } else if (x2[0] === 107 && x2[17]) {
         state2.lsn = x2.subarray(1, 9);
         pong();
@@ -13462,7 +13462,7 @@ function Subscribe(postgres2, options) {
 function Time(x) {
   return new Date(Date.UTC(2e3, 0, 1) + Number(x / BigInt(1e3)));
 }
-function parse2(x, state, parsers2, handle2, transform) {
+function parse3(x, state, parsers2, handle2, transform) {
   const char = (acc, [k, v]) => (acc[k.charCodeAt(0)] = v, acc);
   Object.entries({
     R: (x2) => {
@@ -24115,6 +24115,180 @@ async function api(request, { db, user, origin }) {
 
 // server/admin.mjs
 import { randomUUID } from "node:crypto";
+
+// server/course-import.mjs
+var parse2 = (v) => typeof v === "string" ? JSON.parse(v) : v;
+var blank = (v) => v === void 0 || v === null || String(v).trim() === "";
+var ENT = { amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'", nbsp: " " };
+function htmlToText(html = "") {
+  return String(html).replace(/<br\s*\/?>/gi, "\n").replace(/<li[^>]*>/gi, "- ").replace(/<\/(p|div|h[1-6]|li|tr|blockquote|ul|ol|table)>/gi, "\n\n").replace(/<[^>]+>/g, "").replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (_, k) => ENT[k]).split("\n").map((l) => l.replace(/[ \t]+/g, " ").trim()).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+function sectionsText(sections = []) {
+  return sections.map((s) => [s.heading, htmlToText(s.html)].filter(Boolean).join("\n\n")).filter(Boolean).join("\n\n");
+}
+var same = (a, b2) => String(a || "").replace(/\s+/g, " ").trim() === String(b2 || "").replace(/\s+/g, " ").trim();
+var firstVideo = (sections) => sections.find((s) => s.video)?.video?.youtubeId || "";
+var videoUrl = (id) => id ? `https://www.youtube.com/watch?v=${id}` : "";
+var docLinks = (docs2) => (docs2 || []).filter((d) => d.url).map((d) => d.url);
+async function exportCourses(db) {
+  const rows = (await sql(db, "SELECT id,draft,published_at FROM content_items WHERE kind='course' ORDER BY sort_order, created_at, id").all()).results;
+  return rows.map((r) => {
+    const d = parse2(r.draft);
+    return {
+      id: r.id,
+      published: Boolean(r.published_at),
+      title: d.title,
+      category: d.category,
+      description: d.description,
+      level: d.level,
+      teams: d.teams || [],
+      lessons: (d.lessons || []).map((l) => ({ id: l.id, title: l.title, duration: l.duration, intro: l.intro, body: sectionsText(l.sections), video: videoUrl(firstVideo(l.sections || [])), docs: docLinks(l.docs) }))
+    };
+  });
+}
+var LEVEL_ALIAS = { dasar: "Fundamental", fundamental: "Fundamental", menengah: "Intermediate", intermediate: "Intermediate", lanjutan: "Advanced", mahir: "Advanced", advanced: "Advanced" };
+async function importCourses(db, body, { ctx, userId }) {
+  if (!Array.isArray(body.courses) || !body.courses.length) fail(422, "File tidak berisi course.");
+  if (body.courses.length > 50) fail(422, "Maksimal 50 course per file.");
+  const teams = (await sql(db, "SELECT id,name FROM teams").all()).results;
+  const teamOf = (t) => teams.find((x) => x.id === t.toLowerCase() || x.name.toLowerCase() === t.toLowerCase());
+  const errors = [], items = [], plans = [], seen = /* @__PURE__ */ new Set();
+  for (const c of body.courses) {
+    const where = c.row ? `Baris ${c.row}` : `Course "${c.title || c.id}"`;
+    let existing = null;
+    if (!blank(c.id)) {
+      existing = await sql(db, "SELECT id,draft,published_at FROM content_items WHERE kind='course' AND id=?", String(c.id).trim()).first();
+      if (!existing) {
+        errors.push({ row: c.row, message: `${where}: course_id "${c.id}" tidak ditemukan. Kosongkan course_id untuk membuat course baru.` });
+        continue;
+      }
+      if (seen.has(existing.id)) {
+        errors.push({ row: c.row, message: `${where}: course_id "${existing.id}" muncul lebih dari sekali. Satukan semua modulnya dalam baris berurutan.` });
+        continue;
+      }
+      seen.add(existing.id);
+    }
+    const base = existing ? parse2(existing.draft) : { title: "", category: "", description: "", level: "Fundamental", color: "peach", art: "conversation", teams: [], lessons: [] };
+    const draftIn = { ...base };
+    for (const [k, v] of [["title", c.title], ["category", c.category], ["description", c.description]]) if (!blank(v)) draftIn[k] = String(v).trim();
+    if (!draftIn.title) {
+      errors.push({ row: c.row, message: `${where}: judul_course wajib diisi untuk course baru.` });
+      continue;
+    }
+    if (!blank(c.level)) {
+      const lv = LEVEL_ALIAS[String(c.level).trim().toLowerCase()];
+      if (!lv) errors.push({ row: c.row, message: `${where}: level harus ${LEVELS.join(" / ")}.` });
+      else draftIn.level = lv;
+    }
+    if (!blank(c.teams)) {
+      const names = String(c.teams).split(/[,;\n]/).map((s) => s.trim()).filter(Boolean);
+      if (names.length === 1 && /^semua( tim)?$/i.test(names[0])) draftIn.teams = [];
+      else {
+        const ids = [];
+        for (const n of names) {
+          const t = teamOf(n);
+          if (t) ids.push(t.id);
+          else errors.push({ row: c.row, message: `${where}: tim "${n}" tidak ditemukan. Buat dulu di menu Tim, atau kosongkan untuk semua tim.` });
+        }
+        draftIn.teams = [...new Set(ids)];
+      }
+    }
+    if (!Array.isArray(c.lessons) || !c.lessons.length) {
+      errors.push({ row: c.row, message: `${where}: course "${draftIn.title}" tidak punya modul.` });
+      continue;
+    }
+    const old = new Map((base.lessons || []).map((l) => [l.id, l])), used = /* @__PURE__ */ new Set(), replaced = [];
+    draftIn.lessons = [];
+    for (const l of c.lessons) {
+      const at = `Baris ${l.row ?? "?"}`;
+      let prev = null;
+      if (!blank(l.id)) {
+        prev = old.get(String(l.id).trim());
+        if (!prev) {
+          errors.push({ row: l.row, message: `${at}: modul_id "${l.id}" tidak ada di course ini. Kosongkan modul_id untuk modul baru.` });
+          continue;
+        }
+        if (used.has(prev.id)) {
+          errors.push({ row: l.row, message: `${at}: modul_id "${prev.id}" dipakai dua kali.` });
+          continue;
+        }
+        used.add(prev.id);
+      }
+      const title = blank(l.title) ? prev?.title || "" : String(l.title).trim();
+      if (!title) {
+        errors.push({ row: l.row, message: `${at}: judul_modul wajib diisi.` });
+        continue;
+      }
+      let duration = prev?.duration ?? 5;
+      if (!blank(l.duration)) {
+        const n = Number(String(l.duration).replace(",", "."));
+        if (!Number.isInteger(n) || n < 1 || n > 600) {
+          errors.push({ row: l.row, message: `${at}: durasi_menit harus angka bulat 1\u2013600.` });
+          continue;
+        }
+        duration = n;
+      }
+      const intro = blank(l.intro) ? "" : String(l.intro).trim();
+      const text = blank(l.body) ? "" : String(l.body).replace(/\r\n?/g, "\n").trim();
+      const video = blank(l.video) ? "" : String(l.video).trim();
+      const links = (Array.isArray(l.docs) ? l.docs : String(l.docs ?? "").split(/\n|\s+(?=https?:)/)).map((s) => String(s).trim()).filter(Boolean);
+      let sections;
+      if (prev && same(text, sectionsText(prev.sections || [])) && same(video ? video : "", videoUrl(firstVideo(prev.sections || [])))) sections = prev.sections || [];
+      else {
+        if (prev && (prev.sections || []).some((s) => s.image || /<(img|table|iframe|ul|ol|strong|em|h\d)/i.test(s.html || ""))) replaced.push(title);
+        sections = text || video ? [{ heading: "", body: text, videoUrl: video }] : [];
+      }
+      const prevDocs = prev?.docs || [];
+      const docs2 = links.map((u) => prevDocs.find((d) => d.url === u) || { title: "", url: u });
+      if (prev) {
+        for (const d of prevDocs) if (d.ref) docs2.push(d);
+      }
+      draftIn.lessons.push({ id: prev?.id, title, duration, intro: blank(l.intro) ? prev?.intro || "" : intro, sections, docs: docs2 });
+    }
+    const removed = [...old.values()].filter((l) => !used.has(l.id)).map((l) => l.title);
+    let draft;
+    try {
+      draft = normalize("course", draftIn, ctx);
+    } catch (e) {
+      errors.push({ row: c.row, message: `${where}: ${e.message}` });
+      continue;
+    }
+    let warning = "";
+    try {
+      forPublish("course", structuredClone(draft));
+    } catch (e) {
+      warning = e.message;
+    }
+    items.push({
+      id: existing?.id || null,
+      title: draft.title,
+      action: existing ? "update" : "create",
+      modules: draft.lessons.length,
+      newModules: draft.lessons.filter((l) => !old.has(l.id)).length,
+      removed,
+      replaced,
+      published: Boolean(existing?.published_at),
+      teams: draft.teams,
+      warning
+    });
+    plans.push({ existing, draft });
+  }
+  const summary2 = { create: items.filter((i) => i.action === "create").length, update: items.filter((i) => i.action === "update").length, modules: items.reduce((s, i) => s + i.modules, 0), removed: items.reduce((s, i) => s + i.removed.length, 0) };
+  if (errors.length || body.dryRun) return { dryRun: true, ok: !errors.length, errors, items, summary: summary2 };
+  for (const { existing, draft } of plans) {
+    if (existing) await sql(db, "UPDATE content_items SET draft=?::jsonb, revision=revision+1, updated_at=now(), updated_by=? WHERE kind='course' AND id=?", JSON.stringify(draft), userId, existing.id).run();
+    else {
+      const base = slugify(draft.title) || "course";
+      let id = base;
+      for (let n = 2; await sql(db, "SELECT 1 AS x FROM content_items WHERE kind='course' AND id=?", id).first(); n++) id = `${base.slice(0, 54)}-${n}`;
+      const order = await sql(db, "SELECT COALESCE(max(sort_order),0)+10 AS n FROM content_items WHERE kind='course'").first();
+      await sql(db, "INSERT INTO content_items(kind,id,draft,sort_order,updated_by) VALUES('course',?,?::jsonb,?,?)", id, JSON.stringify(draft), Number(order.n), userId).run();
+    }
+  }
+  return { dryRun: false, ok: true, errors: [], items, summary: summary2 };
+}
+
+// server/admin.mjs
 var iso5 = (v) => v == null ? null : v instanceof Date ? v.toISOString() : String(v);
 var parseJson4 = (v) => typeof v === "string" ? JSON.parse(v) : v;
 var EMAIL_RE = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/;
@@ -24468,6 +24642,8 @@ async function adminApi(request, { db, user, origin, config: config2, admin }) {
         review
       } });
     }
+    if (path === "/api/admin/export/courses" && method === "GET") return json({ courses: await exportCourses(db) });
+    if (path === "/api/admin/import/courses" && method === "POST") return json(await importCourses(db, await bodyJSON(request, 8 * 1024 * 1024), { ctx, userId: user.id }));
     if (path === "/api/admin/export/quizzes" && method === "GET") {
       const rows = await sql(db, "SELECT id,draft,published_at FROM content_items WHERE kind='quiz' ORDER BY sort_order, created_at, id").all();
       return json({ quizzes: rows.results.map((r) => ({ id: r.id, published: Boolean(r.published_at), ...parseJson4(r.draft) })) });
@@ -24669,7 +24845,7 @@ async function resolveUser(db, verified) {
   }
   return { id: verified.id, name: row.name, email: row.email, role: row.role, status: row.status };
 }
-var VERSION = "4.1.1";
+var VERSION = "4.2.0";
 function createHandler({ getDb, verifyToken, config: config2, admin }) {
   return async function handle2(request) {
     let response;

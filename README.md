@@ -26,6 +26,7 @@ Browser ──(login, undangan, reset)──▶ Supabase Auth
 - **Tim** — menu **Tim**: buat/ubah nama/hapus tim. Peserta bisa masuk lebih dari satu tim (pilih saat undang, atau *Atur tim* di halaman Peserta). Setiap course, artikel, dan quiz punya audiens *Semua tim* atau *Tim tertentu*; quiz yang ditautkan ke course mengikuti course-nya. Peserta hanya menerima materi untuk semua tim + timnya (dibatasi di server; link langsung ke materi tim lain → tidak ditemukan). Admin selalu melihat semua. Filter tim ada di Peserta, Nilai Quiz, Laporan (dihitung ulang per tim), Penilaian, dan semua CSV. Onboarding bisa punya course tambahan per tim. Materi lama otomatis *Semua tim*.
 - **Dokumen terkait** — di setiap artikel dan modul course: *+ Link dokumen* (Google Docs/Sheets/Slides/Forms, file atau folder Drive, PDF, link lain) atau *+ Artikel/course LMS* (pilih dari daftar). Peserta mengklik kartu dokumen → file terbuka di **penampil layar penuh** di dalam LMS (file Google; PDF lewat penampil PDF Google). Ikon ↗ tetap tersedia untuk membuka di tab baru. Bila pratinjau terblokir, LMS mencoba alamat cadangan lalu menampilkan pesan yang jelas (pengaturan situs belum diperbarui / Google meminta pilih akun) dengan tombol buka di tab baru. Panel admin menampilkan peringatan merah bila `vercel.json` yang terpasang masih versi lama. Jenis & pratinjau ditentukan server; hanya `https://`. Atur sharing Drive ke "Siapa saja yang memiliki link" agar freelancer bisa membuka.
 - **Onboarding karyawan baru** — menu **Onboarding**: pilih course wajib dan tenggat (default 14 hari, dihitung sejak login pertama). Undangan peserta otomatis *Wajib onboarding* (bisa dimatikan; admin tidak pernah). Selama onboarding, peserta hanya bisa membuka course onboarding dan quiz yang ditautkan ke course itu; materi lain tampil terkunci 🔒 dan ditolak juga oleh API. Selesai = semua modul selesai + semua quiz course itu lulus (≥ 80) → akses penuh terbuka otomatis. Lewat tenggat tidak memblokir, hanya ditandai *Terlambat*. Admin bisa assign peserta lama, *Perpanjang* tenggat, *Buka akses* manual (tercatat), atau *Batalkan*. Peserta lama tidak terpengaruh.
+- **Impor/ekspor course** — di daftar Course: *Unduh template*, *Ekspor semua course*, *Impor Excel/CSV*. Satu baris = satu modul (judul, durasi, pengantar, isi teks, link YouTube, link slide/dokumen); data course (judul, kategori, deskripsi, level, tim) di baris pertama. `course_id` kosong = course baru, terisi = perbarui. `modul_id` dari file ekspor menjaga progres peserta; modul yang tidak ada di file dihapus (pratinjau memperingatkan). Isi modul yang tidak diubah dari ekspor dipertahankan apa adanya (format/gambar dari editor tetap utuh). Hasil disimpan sebagai draft.
 - **Impor/ekspor quiz** — di daftar Quiz: *Unduh template* (Excel berisi contoh, petunjuk, dan daftar course), *Ekspor semua quiz*, *Impor Excel/CSV*. Satu file bisa berisi banyak quiz; `quiz_id` terisi = ganti seluruh pertanyaan quiz itu, kosong = quiz baru. File dicek dulu (pratinjau + daftar baris yang salah) dan hasilnya disimpan sebagai **draft**.
 - **Laporan** — progres per course, hasil per quiz, unduh CSV peserta.
 
@@ -56,6 +57,10 @@ Keamanan: HTML dari editor disaring ketat di server (`server/rich.mjs`, daftar i
 | `supabase/migrations/` | Migrasi database — jalankan berurutan |
 | `supabase/seed/catalog.json` | Materi contoh awal (sudah dimasukkan oleh migrasi 2) |
 | `tests/` | Uji API peserta & admin (Postgres in-memory) |
+
+## Upgrade ke v4.2 (impor course)
+
+Upload isi ZIP, tunggu deploy, cek `"version":"4.2.0"`. Tidak ada perubahan database.
 
 ## Upgrade ke v4.1.1
 

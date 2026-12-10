@@ -152,7 +152,7 @@
     items = (await api.get('/api/admin/content')).items;
     const list = items.filter(i => i.kind === kind), K = KIND[kind];
     const tabs = Object.entries(KIND).map(([k, v]) => `<a class="tab ${k === kind ? 'active' : ''}" href="#content/${k}">${v.label}<span>${items.filter(i => i.kind === k).length}</span></a>`).join('');
-    main.innerHTML = `<div class="content-fade">${heading('Kelola materi', `${K.label}`, 'Perubahan disimpan sebagai draft. Peserta hanya melihat versi yang sudah di-publish.', `${kind === 'quiz' ? '<button class="btn btn-outline" data-act="quiz-template">Unduh template</button><button class="btn btn-outline" data-act="quiz-export">Ekspor semua quiz</button><button class="btn btn-outline" data-act="quiz-import">Impor Excel/CSV</button>' : ''}<button class="btn btn-orange" data-act="new" data-kind="${kind}">+ ${K.label} baru</button>`)}
+    main.innerHTML = `<div class="content-fade">${heading('Kelola materi', `${K.label}`, 'Perubahan disimpan sebagai draft. Peserta hanya melihat versi yang sudah di-publish.', `${kind === 'course' ? '<button class="btn btn-outline" data-act="course-template">Unduh template</button><button class="btn btn-outline" data-act="course-export">Ekspor semua course</button><button class="btn btn-outline" data-act="course-import">Impor Excel/CSV</button>' : ''}${kind === 'quiz' ? '<button class="btn btn-outline" data-act="quiz-template">Unduh template</button><button class="btn btn-outline" data-act="quiz-export">Ekspor semua quiz</button><button class="btn btn-outline" data-act="quiz-import">Impor Excel/CSV</button>' : ''}<button class="btn btn-orange" data-act="new" data-kind="${kind}">+ ${K.label} baru</button>`)}
       <div class="catalog-toolbar"><div class="tabs">${tabs}</div></div>
       ${list.length ? `<div class="table-wrap"><table class="admin-table"><thead><tr><th class="col-order">Urutan</th><th>Judul</th><th>Isi</th><th>Status</th><th>Terakhir diubah</th><th class="col-actions">Aksi</th></tr></thead><tbody>
       ${list.map((it, i) => `<tr>
@@ -872,6 +872,93 @@
     await renderList('quiz');
   }
 
+  // ---------- impor / ekspor course ----------
+  const CCOLS = ['course_id', 'judul_course', 'kategori', 'deskripsi', 'level', 'tim', 'modul_id', 'judul_modul', 'durasi_menit', 'pengantar', 'isi', 'link_video', 'link_dokumen'];
+  const CWIDTHS = [22, 30, 18, 34, 13, 18, 12, 30, 9, 30, 60, 32, 44];
+  const CHELP = [['Kolom', 'Isi'],
+    ['Aturan umum', 'Satu baris = satu modul. Course dengan beberapa modul ditulis di beberapa baris berurutan. Data course (judul_course, kategori, deskripsi, level, tim) cukup di baris pertama course itu.'],
+    ['course_id', 'Kosongkan untuk membuat course baru. Isi dengan ID course yang sudah ada (ambil dari file ekspor) untuk memperbaruinya.'],
+    ['judul_course', 'Wajib untuk course baru. Baris berikutnya dengan course_id & judul_course kosong dianggap modul course yang sama.'],
+    ['level', 'Fundamental / Intermediate / Advanced (atau Dasar / Menengah / Lanjutan).'],
+    ['tim', 'Nama tim, pisahkan dengan koma bila lebih dari satu (lihat sheet "Daftar tim"). Kosong = semua tim. Tulis "Semua tim" untuk menghapus batasan tim course yang sudah ada.'],
+    ['modul_id', 'PENTING untuk course yang sudah ada: biarkan kode dari file ekspor agar progres peserta di modul itu tetap tersimpan. Kosongkan untuk modul baru. Modul yang tidak ada di file akan dihapus dari course (pratinjau akan memperingatkan).'],
+    ['judul_modul, durasi_menit', 'Judul wajib. Durasi angka bulat menit (default 5).'],
+    ['pengantar', 'Kalimat pembuka modul (opsional).'],
+    ['isi', 'Teks modul. Tekan Alt+Enter (Mac: Option+Enter) di Excel untuk baris baru; baris kosong = paragraf baru. Format tebal, tabel, dan gambar diatur di editor setelah impor. Jika isi tidak diubah dari file ekspor, format dari editor tetap utuh.'],
+    ['link_video', 'Link YouTube (opsional), tampil di atas isi. Contoh: https://www.youtube.com/watch?v=xxxxxxxxxxx'],
+    ['link_dokumen', 'Link Google Slides / Docs / Sheets / Drive / PDF (opsional), contoh: https://docs.google.com/presentation/d/…/edit. Lebih dari satu: satu link per baris di sel yang sama. Atur sharing Drive ke "Siapa saja yang memiliki link".'],
+    ['Catatan', 'Hasil impor disimpan sebagai DRAFT. Periksa lalu klik Publish. Course yang sudah tayang tetap tampil versi lama sampai di-publish ulang. Quiz dibuat lewat impor quiz dengan mengisi course_id.']];
+  const teamSheet = () => ({name: 'Daftar tim', rows: [['Nama tim (isi di kolom "tim")'], ...(teamList || []).map(t => [t.name])], widths: [40]});
+  async function courseTemplate() {
+    const X = await loadXlsx();
+    const sample = [
+      ['', 'Contoh: Dasar Layanan Concierge', 'Concierge', 'Panduan awal melayani tamu VIP.', 'Fundamental', '', '', 'Mengenal layanan VIP', 10, 'Apa saja yang didapat tamu VIP.', 'Layanan VIP mencakup pendampingan dari awal sampai visa terbit.\n\nSetiap tamu punya satu Concierge sebagai kontak utama.', '', ''],
+      ['', '', '', '', '', '', '', 'Alur kerja harian', 7, '', 'Langkah 1: cek grup WhatsApp tamu.\nLangkah 2: perbarui status di dashboard.', '', '']];
+    await X.write([{name: 'Course', rows: [CCOLS, ...sample], widths: CWIDTHS}, {name: 'Petunjuk', rows: CHELP, widths: [26, 120]}, teamSheet(), courseSheet()], 'template-impor-course.xlsx');
+  }
+  async function courseExport() {
+    const [{courses: list}, X] = await Promise.all([api.get('/api/admin/export/courses'), loadXlsx()]);
+    if (!list.length) return toast('Belum ada course untuk diekspor.', true);
+    const rows = list.flatMap(c => (c.lessons.length ? c.lessons : [{}]).map((l, j) => [c.id, j ? '' : c.title, j ? '' : c.category, j ? '' : c.description, j ? '' : c.level, j ? '' : (c.teams || []).map(teamName).join(', '), l.id || '', l.title || '', l.duration ?? '', l.intro || '', l.body || '', l.video || '', (l.docs || []).join('\n')]));
+    await X.write([{name: 'Course', rows: [CCOLS, ...rows], widths: CWIDTHS}, {name: 'Petunjuk', rows: CHELP, widths: [26, 120]}, teamSheet(), courseSheet()], `course-learning-hub-${new Date().toISOString().slice(0, 10)}.xlsx`);
+    toast(`${list.length} course diekspor (termasuk draft). Simpan file ini untuk mengedit massal; jangan ubah kolom course_id & modul_id.`);
+  }
+  const CALIAS = {id: 'course_id', course: 'course_id', judul: 'judul_course', title: 'judul_course', category: 'kategori', description: 'deskripsi', team: 'tim', teams: 'tim', module_id: 'modul_id', lesson_id: 'modul_id', modul: 'judul_modul', module: 'judul_modul', judul_module: 'judul_modul', durasi: 'durasi_menit', menit: 'durasi_menit', duration: 'durasi_menit', intro: 'pengantar', konten: 'isi', body: 'isi', content: 'isi', video: 'link_video', youtube: 'link_video', dokumen: 'link_dokumen', slide: 'link_dokumen', docs: 'link_dokumen'};
+  function rowsToCourses(rows) {
+    const norm = h => {const k = String(h ?? '').trim().toLowerCase().replace(/[\s-]+/g, '_').replace(/[^a-z0-9_]/g, ''); return CALIAS[k] || k;};
+    const hi = rows.findIndex(r => r.some(c => norm(c) === 'judul_modul'));
+    if (hi < 0) throw new Error('Kolom "judul_modul" tidak ditemukan. Gunakan template dari tombol "Unduh template" di halaman Course.');
+    const cols = rows[hi].map(norm), get = (r, k) => {const i = cols.indexOf(k); const v = i < 0 ? '' : r[i]; return v === null || v === undefined ? '' : String(v).replace(/\r\n?/g, '\n').trim();};
+    const courses = []; let cur = null;
+    rows.slice(hi + 1).forEach((r, n) => {
+      const row = hi + n + 2;
+      if (!r.some(c => String(c ?? '').trim())) return;
+      const id = get(r, 'course_id'), title = get(r, 'judul_course');
+      if (!cur || (id && id !== cur.id) || (!id && title && title !== cur.title)) {
+        cur = {row, id: id || undefined, title, category: get(r, 'kategori'), description: get(r, 'deskripsi'), level: get(r, 'level'), teams: get(r, 'tim'), lessons: []};
+        courses.push(cur);
+      }
+      if (get(r, 'judul_modul') || get(r, 'modul_id') || get(r, 'isi'))
+        cur.lessons.push({row, id: get(r, 'modul_id') || undefined, title: get(r, 'judul_modul'), duration: get(r, 'durasi_menit'), intro: get(r, 'pengantar'), body: get(r, 'isi'), video: get(r, 'link_video'), docs: get(r, 'link_dokumen')});
+    });
+    if (!courses.length) throw new Error('File tidak berisi baris modul.');
+    return courses;
+  }
+  function courseImport() {
+    const input = document.createElement('input'); input.type = 'file'; input.accept = '.xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+    input.addEventListener('change', async () => {
+      const file = input.files[0]; if (!file) return;
+      try {
+        if (file.size > 8 * 1024 * 1024) throw new Error('File terlalu besar (maksimal 8 MB).');
+        const rows = /\.csv$/i.test(file.name) || file.type === 'text/csv' ? parseCsv(await file.text()) : await (await loadXlsx()).read(file);
+        const courses = rowsToCourses(rows);
+        const r = await api.post('/api/admin/import/courses', {dryRun: true, courses});
+        importing = {kind: 'course', courses, name: file.name}; showCourseImportPreview(r);
+      } catch (e) {toast(e.message, true);}
+    });
+    input.click();
+  }
+  function showCourseImportPreview(r) {
+    const s = r.summary;
+    showModal('Pratinjau impor course', `<p class="import-file">${esc(importing.name)}</p>
+      ${r.errors.length ? `<div class="import-errors"><strong>${r.errors.length} masalah harus diperbaiki di file, lalu impor ulang:</strong><ul>${r.errors.slice(0, 50).map(e => `<li>${esc(e.message)}</li>`).join('')}${r.errors.length > 50 ? `<li>… dan ${r.errors.length - 50} lainnya</li>` : ''}</ul></div>` : `<p class="import-ok">✓ File valid: ${s.create} course baru, ${s.update} course diperbarui, ${s.modules} modul.</p>`}
+      ${!r.errors.length && s.removed ? `<div class="import-errors"><strong>Perhatian: ${s.removed} modul akan dihapus</strong> karena tidak ada di file. Progres peserta di modul tersebut ikut hilang. Batalkan bila tidak disengaja (pastikan kolom modul_id dari file ekspor tidak terhapus).</div>` : ''}
+      ${!r.errors.length && r.items.length ? `<div class="table-wrap"><table class="admin-table"><thead><tr><th>Course</th><th>Aksi</th><th>Modul</th><th>Catatan</th></tr></thead><tbody>${r.items.map(i => `<tr><td><span class="row-title">${esc(i.title)}</span>${i.id ? `<small>${esc(i.id)}</small>` : ''}<div class="team-chips">${teamChips(i.teams, '')}</div></td><td>${i.action === 'create' ? '<span class="st st-draft">Baru</span>' : '<span class="st st-changed">Perbarui</span>'}</td><td>${i.modules}${i.newModules && i.action === 'update' ? ` <small>(${i.newModules} baru)</small>` : ''}</td><td>${[
+        i.removed.length ? `<span class="hint-bad">Dihapus: ${i.removed.map(esc).join(', ')}</span>` : '',
+        i.replaced.length ? `Isi diganti teks biasa (format/gambar dari editor hilang): ${i.replaced.map(esc).join(', ')}` : '',
+        i.published && i.action === 'update' ? 'Sedang tayang: peserta tetap melihat versi lama sampai di-publish ulang.' : '',
+        i.warning ? `<span class="hint-bad">${esc(i.warning)}</span>` : ''].filter(Boolean).join('<br>')}</td></tr>`).join('')}</tbody></table></div>` : ''}
+      <div class="confirm-actions"><button class="btn btn-outline" data-act="close-modal">Batal</button>${r.errors.length ? '' : '<button class="btn btn-orange" data-act="course-import-commit">Simpan sebagai draft</button>'}</div>`, true);
+  }
+  async function courseImportCommit(btn) {
+    btn.disabled = true;
+    const r = await api.post('/api/admin/import/courses', {dryRun: false, courses: importing.courses});
+    if (!r.ok) {showCourseImportPreview(r); return;}
+    closeModal(); importing = null;
+    toast(`Impor selesai: ${r.summary.create} course baru, ${r.summary.update} diperbarui (draft). Publish untuk menayangkan.`);
+    await renderList('course');
+  }
+
   // ---------- aksi ----------
   document.addEventListener('click', async e => {
     const b = e.target.closest('[data-act]'); if (!b || b.disabled) return;
@@ -963,6 +1050,10 @@
         case 'quiz-export': b.disabled = true; try {await quizExport();} finally {b.disabled = false;} break;
         case 'quiz-import': quizImport(); break;
         case 'import-commit': await importCommit(b); break;
+        case 'course-template': b.disabled = true; try {await courseTemplate();} finally {b.disabled = false;} break;
+        case 'course-export': b.disabled = true; try {await courseExport();} finally {b.disabled = false;} break;
+        case 'course-import': courseImport(); break;
+        case 'course-import-commit': await courseImportCommit(b); break;
         case 'score-sort': {
           const st = location.hash.startsWith('#scores/') ? sf.qsort : sf.sort, k = b.dataset.key;
           if (st.key === k) st.dir *= -1; else {st.key = k; st.dir = k === 'name' ? 1 : -1;}

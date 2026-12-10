@@ -103,6 +103,9 @@ Onboarding (peserta): `state.onboarding = {required, status, active, startedAt, 
 | POST | /api/admin/users/:id/teams | `{teams: [teamId...]}` |
 | GET | /api/admin/report?team=<id> | laporan hanya untuk anggota & materi tim itu |
 
+| GET | /api/admin/export/courses | Semua course (draft) dengan modul: `{id, title, category, description, level, teams, lessons: [{id, title, duration, intro, body (teks), video, docs: [url]}]}` |
+| POST | /api/admin/import/courses | `{dryRun, courses: [{row, id?, title, category, description, level, teams ("Concierge, Visa Ops" / "Semua tim"), lessons: [{row, id?, title, duration, intro, body, video, docs}]}]}` → `{ok, errors, items: [{id, title, action, modules, newModules, removed, replaced, published, teams, warning}], summary}`; maks. 50 course, body 8 MiB |
+
 SOP: jenis konten `sop` di semua endpoint `/api/admin/content/...`; draft `{title, category, description?, active, teams, docs, sections}`; publish butuh minimal 1 dokumen atau 1 bagian. `/api/catalog` mengembalikan `sops` (disaring per tim, tidak terkunci onboarding).
 
 Tim: setiap materi punya `teams` (kosong = semua tim; quiz dengan `course` mengikuti course). Peserta hanya menerima materi yang cocok; admin menerima semua. Undangan menerima `teams`. Onboarding: `{courses, byTeam: {teamId: [courseId]}, days}`.

@@ -6,6 +6,7 @@ import {KINDS, ID_RE, normalize, forPublish, slugify, mediaPrefix} from './conte
 import {buildRaport, parsePeriod} from './raport.mjs';
 import {loadCatalog} from './catalog.mjs';
 import {onboardingOverview, saveSettings, updateUserOnboarding} from './onboarding.mjs';
+import {exportCourses, importCourses} from './course-import.mjs';
 import {listTeams, createTeam, renameTeam, deleteTeam, teamsByUser, teamIdsOf, setUserTeams, assertTeams, scopeCatalog, audienceOf} from './teams.mjs';
 
 const iso = v => v == null ? null : v instanceof Date ? v.toISOString() : String(v);
@@ -331,6 +332,10 @@ export async function adminApi(request, {db, user, origin, config, admin}) {
         earnedPoints: rec.earned_points === null ? null : Number(rec.earned_points), maxPoints: rec.max_points, createdAt: iso(rec.created_at), gradedAt: iso(rec.graded_at), grader: rec.grader, review
       }});
     }
+
+    // ---------- Impor / ekspor course ----------
+    if (path === '/api/admin/export/courses' && method === 'GET') return json({courses: await exportCourses(db)});
+    if (path === '/api/admin/import/courses' && method === 'POST') return json(await importCourses(db, await bodyJSON(request, 8 * 1024 * 1024), {ctx, userId: user.id}));
 
     // ---------- Impor / ekspor quiz ----------
     if (path === '/api/admin/export/quizzes' && method === 'GET') {
