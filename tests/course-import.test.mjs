@@ -33,7 +33,7 @@ test('Impor & ekspor course', async t => {
   await t.test('buat course baru sebagai draft', async () => {
     const courses = [{row: 2, title: 'Concierge Basics', category: 'Concierge', description: 'Dasar layanan VIP', level: 'dasar', teams: 'concierge', lessons: [
       {row: 2, title: 'Pengenalan', duration: 10, intro: 'Mulai di sini', body: 'Paragraf satu.\n\nParagraf dua\nbaris baru.', video: 'https://youtu.be/dQw4w9WgXcQ', docs: 'https://docs.google.com/presentation/d/1AbCdEfGhIjKlMnOpQ/edit\nhttps://example.org/a.pdf'},
-      {row: 3, title: 'Alur kerja', duration: '7', body: 'Langkah 1 <script>alert(1)</script>'}]}];
+      {row: 3, title: 'Alur kerja', duration: '7', body: 'Langkah 1 <script>alert(1)</script>', video: 'https://drive.google.com/file/d/1DriveVideoIdAbc/view?usp=sharing'}]}];
     const dry = await call('/api/admin/import/courses', {token: adm, body: {dryRun: true, courses}});
     assert.equal(dry.data.ok, true, JSON.stringify(dry.data.errors)); assert.deepEqual(dry.data.summary, {create: 1, update: 0, modules: 2, removed: 0});
     assert.equal((await call('/api/admin/content', {token: adm})).data.items.filter(i => i.title === 'Concierge Basics').length, 0, 'dry run tidak menyimpan');
@@ -45,6 +45,7 @@ test('Impor & ekspor course', async t => {
     assert.equal(d.level, 'Fundamental'); assert.deepEqual(d.teams, ['concierge']);
     assert.equal(d.lessons[0].sections[0].video.youtubeId, 'dQw4w9WgXcQ');
     assert.match(d.lessons[0].sections[0].html, /<p>Paragraf satu\.<\/p>/);
+    assert.equal(d.lessons[1].sections[0].video.driveId, '1DriveVideoIdAbc');
     assert.ok(!/<script/.test(d.lessons[1].sections[0].html) && /&lt;script/.test(d.lessons[1].sections[0].html));
     assert.deepEqual(d.lessons[0].docs.map(x => x.type), ['slides', 'pdf']);
     assert.equal((await call(`/api/admin/content/course/${id}/publish`, {token: adm, body: {}})).status, 200);
@@ -66,6 +67,7 @@ test('Impor & ekspor course', async t => {
     const ex = (await call('/api/admin/export/courses', {token: adm})).data.courses.find(c => c.id === id);
     assert.equal(ex.lessons[0].body, 'Paragraf satu.\n\nParagraf dua\nbaris baru.');
     assert.equal(ex.lessons[0].video, 'https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+    assert.equal(ex.lessons[1].video, 'https://drive.google.com/file/d/1DriveVideoIdAbc/view');
     // urutan dibalik, modul 2 diganti judulnya, modul baru ditambah
     const courses = [{row: 2, id, lessons: [
       {row: 2, title: 'Modul baru', body: 'Baru'},

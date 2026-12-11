@@ -85,6 +85,12 @@
     try {const u = new URL(s), h = u.hostname.replace(/^www\.|^m\./, ''); let id = h === 'youtu.be' ? u.pathname.slice(1).split('/')[0] : u.pathname === '/watch' ? u.searchParams.get('v') : (u.pathname.match(/^\/(?:embed|shorts|live)\/([^/?#]+)/) || [])[1];
       return ['youtu.be', 'youtube.com', 'youtube-nocookie.com'].includes(h) && /^[A-Za-z0-9_-]{11}$/.test(id || '') ? id : null;} catch {return null;}
   };
+  // Video bagian: YouTube atau file Google Drive. Hasil: {kind, id} | null (tidak dikenali) | '' (kosong).
+  const driveVid = s => {try {const u = new URL(String(s).trim()); if (u.protocol !== 'https:' || u.hostname !== 'drive.google.com') return null; const id = (u.pathname.match(/^\/(?:u\/\d+\/)?file\/d\/([A-Za-z0-9_-]{10,})/) || [])[1] || (['/open', '/uc'].includes(u.pathname) ? u.searchParams.get('id') : null); return id && /^[A-Za-z0-9_-]{10,}$/.test(id) ? id : null;} catch {return null;}};
+  const videoOf = v => {v = String(v || '').trim(); if (!v) return ''; const y = ytId(v); if (y) return {kind: 'youtube', id: y}; const d = driveVid(v); return d ? {kind: 'drive', id: d} : null;};
+  const VIDEO_HINT = 'Opsional. Link YouTube atau file video Google Drive; tampil di atas gambar & isi. Video Drive: atur sharing "Siapa saja yang memiliki link".';
+  const videoHint = info => info === null ? 'Link tidak dikenali. Pakai link YouTube atau link file Google Drive (…/file/d/…/view).' : info ? (info.kind === 'drive' ? 'Video Google Drive terdeteksi ✓ (pastikan sharing "Siapa saja yang memiliki link")' : 'Video YouTube terdeteksi ✓') : VIDEO_HINT;
+  const videoFrame = info => !info ? '' : `<div class="content-video"><iframe src="${info.kind === 'drive' ? `https://drive.google.com/file/d/${info.id}/preview` : `https://www.youtube-nocookie.com/embed/${info.id}`}" title="Video" allowfullscreen allow="autoplay; fullscreen" referrerpolicy="strict-origin-when-cross-origin"></iframe></div>`;
   let toastTimer;
   function toast(text, bad = false) {const t = $('#toast'); t.textContent = text; t.classList.toggle('toast-bad', bad); t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 4200);}
   function showModal(title, html, wide = false) {
@@ -227,12 +233,12 @@
   function sectionsEditor(base) {
     const list = val(base) || [];
     return `<div class="ed-sections">${list.map((s, j) => {
-      const p = `${base}.${j}`, video = s.video ? (s.video.url ?? (s.video.youtubeId ? `https://youtu.be/${s.video.youtubeId}` : '')) : '';
-      const vid = ytId(video);
+      const p = `${base}.${j}`, video = s.video ? (s.video.url ?? (s.video.youtubeId ? `https://youtu.be/${s.video.youtubeId}` : s.video.driveId ? `https://drive.google.com/file/d/${s.video.driveId}/view` : '')) : '';
+      const vid = videoOf(video);
       return `<div class="ed-section"><div class="ed-section-head"><strong>Bagian ${j + 1}</strong>${tools(base, j, list.length, 'bagian')}</div>
         ${fInput('Subjudul', `${p}.heading`, {max: 160, ph: 'Opsional'})}
         <div class="ed-media">
-          <div class="ed-media-col"><label>Video YouTube<input data-f="${p}.video" data-video type="url" value="${esc(video)}" placeholder="https://www.youtube.com/watch?v=…" /><small class="${vid === null ? 'hint-bad' : vid ? 'hint-ok' : ''}" data-video-hint>${vid === null ? 'Link YouTube tidak dikenali.' : vid ? 'Video terdeteksi ✓' : 'Opsional. Tampil di atas gambar & isi. Untuk video di tengah teks, pakai tombol ▶ di toolbar Isi.'}</small></label></div>
+          <div class="ed-media-col"><label>Video (YouTube atau Google Drive)<input data-f="${p}.video" data-video type="url" value="${esc(video)}" placeholder="https://www.youtube.com/watch?v=… atau https://drive.google.com/file/d/…/view" /><small class="${vid === null ? 'hint-bad' : vid ? 'hint-ok' : ''}" data-video-hint>${esc(videoHint(vid))}</small></label></div>
           <div class="ed-media-col"><span class="ed-label">Gambar utama bagian (opsional)</span>${s.image?.url ? `<div class="ed-image"><img src="${esc(s.image.url)}" alt="" /><div>${fInput('Teks alternatif (deskripsi gambar)', `${p}.image.alt`, {max: 200})}${fInput('Keterangan (opsional)', `${p}.image.caption`, {max: 200})}<button type="button" class="btn btn-outline btn-danger-text" data-act="remove-image" data-path="${p}">Hapus gambar</button></div></div>` : `<button type="button" class="btn btn-outline" data-act="upload-image" data-path="${p}">Unggah gambar</button><small>PNG, JPG, WEBP, atau GIF · maks. 5 MB</small>`}</div>
         </div>
         <div class="ed-rte"><span class="ed-label">Isi</span><div class="rte-host" data-rte="${p}"></div><small class="ed-hint">Paste (Ctrl/Cmd+V) atau drag gambar langsung ke kolom isi. Tab / Shift+Tab mengatur indent di dalam list.</small></div>
@@ -317,8 +323,8 @@
     if (el.dataset.bool !== undefined) v = el.checked;
     else if (el.dataset.num !== undefined) v = el.value === '' ? null : Number(el.value);
     if (el.dataset.video !== undefined) {
-      const id = ytId(v), hint = el.parentElement.querySelector('[data-video-hint]');
-      hint.textContent = id === null ? 'Link YouTube tidak dikenali.' : id ? 'Video terdeteksi ✓' : 'Opsional. Tampil di atas gambar & isi. Untuk video di tengah teks, pakai tombol ▶ di toolbar Isi.';
+      const id = videoOf(v), hint = el.parentElement.querySelector('[data-video-hint]');
+      hint.textContent = videoHint(id);
       hint.className = id === null ? 'hint-bad' : id ? 'hint-ok' : '';
       setPath(editor.draft, p, v.trim() ? {url: v.trim()} : undefined);
     } else setPath(editor.draft, p, v);
@@ -360,8 +366,8 @@
   function previewSections(sections) {
     return (sections || []).map(s => {
       const paras = `<div class="rich">${sectionHtml(s)}</div>`; // HTML dari editor (sudah disaring server saat disimpan)
-      const v = s.video ? ytId(s.video.url ?? s.video.youtubeId) : '';
-      return `<section class="content-section">${s.heading ? `<h4>${esc(s.heading)}</h4>` : ''}${v ? `<div class="content-video"><iframe src="https://www.youtube-nocookie.com/embed/${v}" title="Video" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>` : ''}${s.image?.url ? `<figure class="content-media"><img src="${esc(s.image.url)}" alt="${esc(s.image.alt)}" />${s.image.caption ? `<figcaption>${esc(s.image.caption)}</figcaption>` : ''}</figure>` : ''}${paras}</section>`;
+      const v = s.video ? (s.video.driveId ? {kind: 'drive', id: s.video.driveId} : videoOf(s.video.url ?? s.video.youtubeId)) : '';
+      return `<section class="content-section">${s.heading ? `<h4>${esc(s.heading)}</h4>` : ''}${videoFrame(v)}${s.image?.url ? `<figure class="content-media"><img src="${esc(s.image.url)}" alt="${esc(s.image.alt)}" />${s.image.caption ? `<figcaption>${esc(s.image.caption)}</figcaption>` : ''}</figure>` : ''}${paras}</section>`;
     }).join('');
   }
   async function uploadImage(path, button) {
@@ -885,7 +891,7 @@
     ['judul_modul, durasi_menit', 'Judul wajib. Durasi angka bulat menit (default 5).'],
     ['pengantar', 'Kalimat pembuka modul (opsional).'],
     ['isi', 'Teks modul. Tekan Alt+Enter (Mac: Option+Enter) di Excel untuk baris baru; baris kosong = paragraf baru. Format tebal, tabel, dan gambar diatur di editor setelah impor. Jika isi tidak diubah dari file ekspor, format dari editor tetap utuh.'],
-    ['link_video', 'Link YouTube (opsional), tampil di atas isi. Contoh: https://www.youtube.com/watch?v=xxxxxxxxxxx'],
+    ['link_video', 'Link YouTube atau link file video Google Drive (opsional), tampil di atas isi. Contoh: https://www.youtube.com/watch?v=xxxxxxxxxxx atau https://drive.google.com/file/d/…/view. Video Drive: atur sharing "Siapa saja yang memiliki link".'],
     ['link_dokumen', 'Link Google Slides / Docs / Sheets / Drive / PDF (opsional), contoh: https://docs.google.com/presentation/d/…/edit. Lebih dari satu: satu link per baris di sel yang sama. Atur sharing Drive ke "Siapa saja yang memiliki link".'],
     ['Catatan', 'Hasil impor disimpan sebagai DRAFT. Periksa lalu klik Publish. Course yang sudah tayang tetap tampil versi lama sampai di-publish ulang. Quiz dibuat lewat impor quiz dengan mengisi course_id.']];
   const teamSheet = () => ({name: 'Daftar tim', rows: [['Nama tim (isi di kolom "tim")'], ...(teamList || []).map(t => [t.name])], widths: [40]});

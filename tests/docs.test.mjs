@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {docInfo, normalize, forPublish} from '../server/content.mjs';
+import {docInfo, normalize, forPublish, driveVideoId, videoLink} from '../server/content.mjs';
 
 const ctx = {supabaseUrl: 'https://abc.supabase.co'};
 test('deteksi jenis dokumen & pratinjau hanya untuk Google', () => {
@@ -27,4 +27,20 @@ test('dokumen di artikel & modul: validasi, link internal, baris kosong tidak ta
   const c = normalize('course', {title: 'C', category: 'K', description: 'D', lessons: [{title: 'M', intro: 'i', docs: [{title: 'Form', url: 'https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOp/edit'}]}]}, ctx);
   assert.equal(c.lessons[0].docs[0].type, 'sheet');
   assert.equal(forPublish('course', c).lessons[0].docs.length, 1);
+});
+
+test('video bagian: YouTube atau file Google Drive', () => {
+  assert.equal(driveVideoId('https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQ/view?usp=sharing'), '1AbCdEfGhIjKlMnOpQ');
+  assert.equal(driveVideoId('https://drive.google.com/open?id=1AbCdEfGhIjKlMnOpQ'), '1AbCdEfGhIjKlMnOpQ');
+  assert.equal(driveVideoId('https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQ'), null);
+  assert.equal(driveVideoId('https://drive.google.com.evil.co/file/d/1AbCdEfGhIjKlMnOpQ/view'), null);
+  const c = normalize('course', {title: 'C', category: 'K', description: 'D', lessons: [{title: 'M', sections: [
+    {heading: 'a', html: '<p>x</p>', video: {url: 'https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQ/view'}},
+    {heading: 'b', html: '<p>x</p>', videoUrl: 'https://youtu.be/dQw4w9WgXcQ'}]}]}, ctx);
+  assert.deepEqual(c.lessons[0].sections[0].video, {driveId: '1AbCdEfGhIjKlMnOpQ', title: ''});
+  assert.equal(c.lessons[0].sections[1].video.youtubeId, 'dQw4w9WgXcQ');
+  const again = normalize('course', c, ctx);
+  assert.deepEqual(again.lessons[0].sections[0].video, c.lessons[0].sections[0].video, 'tersimpan ulang tetap sama');
+  assert.equal(videoLink(again.lessons[0].sections[0].video), 'https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQ/view');
+  assert.throws(() => normalize('course', {lessons: [{title: 'M', sections: [{html: '<p>x</p>', videoUrl: 'https://vimeo.com/1'}]}]}, ctx), /YouTube atau link file Google Drive/);
 });

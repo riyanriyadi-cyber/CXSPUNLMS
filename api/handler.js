@@ -23391,6 +23391,20 @@ function youtubeId(input) {
   }
   return id && /^[A-Za-z0-9_-]{11}$/.test(id) ? id : null;
 }
+function driveVideoId(input) {
+  if (!input) return "";
+  let url;
+  try {
+    url = new URL(String(input).trim());
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "https:" || url.hostname.toLowerCase() !== "drive.google.com") return null;
+  const m = url.pathname.match(/^\/(?:u\/\d+\/)?file\/d\/([A-Za-z0-9_-]{10,})/);
+  const id = m?.[1] || (["/open", "/uc"].includes(url.pathname) ? url.searchParams.get("id") : null);
+  return id && /^[A-Za-z0-9_-]{10,}$/.test(id) ? id : null;
+}
+var videoLink = (v) => !v ? "" : v.youtubeId ? `https://www.youtube.com/watch?v=${v.youtubeId}` : v.driveId ? `https://drive.google.com/file/d/${v.driveId}/view` : "";
 var mediaPrefix = (supabaseUrl) => `${supabaseUrl}/storage/v1/object/public/${MEDIA_BUCKET}/`;
 function section(s, i, label, ctx) {
   const where = `${label}, bagian ${i + 1}`;
@@ -23404,11 +23418,18 @@ function section(s, i, label, ctx) {
     if (!imageUrl.startsWith(mediaPrefix(ctx.supabaseUrl)) || /["'<>\s]/.test(imageUrl)) bad(`${where}: gambar harus diunggah lewat tombol Unggah gambar.`);
     out.image = { url: imageUrl, alt: str(s.image?.alt ?? s.imageAlt, 200, `${where}: teks alternatif gambar`), caption: str(s.image?.caption, 200, `${where}: keterangan gambar`) };
   }
-  const rawVideo = s.video?.youtubeId ?? s.video?.url ?? s.videoUrl ?? "";
-  if (rawVideo) {
-    const id = youtubeId(rawVideo);
-    if (!id) bad(`${where}: link YouTube tidak dikenali.`);
-    out.video = { youtubeId: id, title: str(s.video?.title, 160, `${where}: judul video`) };
+  const title = () => str(s.video?.title, 160, `${where}: judul video`);
+  if (s.video?.driveId) {
+    if (!/^[A-Za-z0-9_-]{10,}$/.test(String(s.video.driveId))) bad(`${where}: link Google Drive tidak dikenali.`);
+    out.video = { driveId: String(s.video.driveId), title: title() };
+  } else {
+    const rawVideo = s.video?.youtubeId ?? s.video?.url ?? s.videoUrl ?? "";
+    if (rawVideo) {
+      const yt = youtubeId(rawVideo), drive = yt ? null : driveVideoId(rawVideo);
+      if (yt) out.video = { youtubeId: yt, title: title() };
+      else if (drive) out.video = { driveId: drive, title: title() };
+      else bad(`${where}: link video tidak dikenali. Gunakan link YouTube atau link file Google Drive.`);
+    }
   }
   return out;
 }
@@ -24127,8 +24148,16 @@ function sectionsText(sections = []) {
   return sections.map((s) => [s.heading, htmlToText(s.html)].filter(Boolean).join("\n\n")).filter(Boolean).join("\n\n");
 }
 var same = (a, b2) => String(a || "").replace(/\s+/g, " ").trim() === String(b2 || "").replace(/\s+/g, " ").trim();
-var firstVideo = (sections) => sections.find((s) => s.video)?.video?.youtubeId || "";
-var videoUrl = (id) => id ? `https://www.youtube.com/watch?v=${id}` : "";
+var firstVideo = (sections) => videoLink(sections.find((s) => s.video)?.video);
+var sameVideo = (a, b2) => {
+  const key = (v) => {
+    const y = youtubeId(v);
+    if (y) return "yt:" + y;
+    const d = driveVideoId(v);
+    return d ? "dr:" + d : String(v || "").trim();
+  };
+  return key(a) === key(b2);
+};
 var docLinks = (docs2) => (docs2 || []).filter((d) => d.url).map((d) => d.url);
 async function exportCourses(db) {
   const rows = (await sql(db, "SELECT id,draft,published_at FROM content_items WHERE kind='course' ORDER BY sort_order, created_at, id").all()).results;
@@ -24142,7 +24171,7 @@ async function exportCourses(db) {
       description: d.description,
       level: d.level,
       teams: d.teams || [],
-      lessons: (d.lessons || []).map((l) => ({ id: l.id, title: l.title, duration: l.duration, intro: l.intro, body: sectionsText(l.sections), video: videoUrl(firstVideo(l.sections || [])), docs: docLinks(l.docs) }))
+      lessons: (d.lessons || []).map((l) => ({ id: l.id, title: l.title, duration: l.duration, intro: l.intro, body: sectionsText(l.sections), video: firstVideo(l.sections || []), docs: docLinks(l.docs) }))
     };
   });
 }
@@ -24233,7 +24262,7 @@ async function importCourses(db, body, { ctx, userId }) {
       const video = blank(l.video) ? "" : String(l.video).trim();
       const links = (Array.isArray(l.docs) ? l.docs : String(l.docs ?? "").split(/\n|\s+(?=https?:)/)).map((s) => String(s).trim()).filter(Boolean);
       let sections;
-      if (prev && same(text, sectionsText(prev.sections || [])) && same(video ? video : "", videoUrl(firstVideo(prev.sections || [])))) sections = prev.sections || [];
+      if (prev && same(text, sectionsText(prev.sections || [])) && sameVideo(video, firstVideo(prev.sections || []))) sections = prev.sections || [];
       else {
         if (prev && (prev.sections || []).some((s) => s.image || /<(img|table|iframe|ul|ol|strong|em|h\d)/i.test(s.html || ""))) replaced.push(title);
         sections = text || video ? [{ heading: "", body: text, videoUrl: video }] : [];
@@ -24845,7 +24874,7 @@ async function resolveUser(db, verified) {
   }
   return { id: verified.id, name: row.name, email: row.email, role: row.role, status: row.status };
 }
-var VERSION = "4.2.0";
+var VERSION = "4.3.0";
 function createHandler({ getDb, verifyToken, config: config2, admin }) {
   return async function handle2(request) {
     let response;

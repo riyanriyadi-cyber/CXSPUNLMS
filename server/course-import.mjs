@@ -3,7 +3,7 @@
 // Isi yang tidak diubah di file (dibandingkan dengan teks hasil ekspor) dipertahankan apa adanya,
 // termasuk format, gambar, dan video yang diatur lewat editor.
 import {sql, fail} from './http.mjs';
-import {normalize, forPublish, slugify, LEVELS} from './content.mjs';
+import {normalize, forPublish, slugify, LEVELS, videoLink, youtubeId, driveVideoId} from './content.mjs';
 
 const parse = v => typeof v === 'string' ? JSON.parse(v) : v;
 const blank = v => v === undefined || v === null || String(v).trim() === '';
@@ -24,8 +24,9 @@ export function sectionsText(sections = []) {
   return sections.map(s => [s.heading, htmlToText(s.html)].filter(Boolean).join('\n\n')).filter(Boolean).join('\n\n');
 }
 const same = (a, b) => String(a || '').replace(/\s+/g, ' ').trim() === String(b || '').replace(/\s+/g, ' ').trim();
-const firstVideo = sections => sections.find(s => s.video)?.video?.youtubeId || '';
-const videoUrl = id => id ? `https://www.youtube.com/watch?v=${id}` : '';
+const firstVideo = sections => videoLink(sections.find(s => s.video)?.video);
+// Video dianggap sama bila menunjuk video yang sama (format link boleh berbeda).
+const sameVideo = (a, b) => {const key = v => {const y = youtubeId(v); if (y) return 'yt:' + y; const d = driveVideoId(v); return d ? 'dr:' + d : String(v || '').trim();}; return key(a) === key(b);};
 const docLinks = docs => (docs || []).filter(d => d.url).map(d => d.url);
 
 export async function exportCourses(db) {
@@ -34,7 +35,7 @@ export async function exportCourses(db) {
     const d = parse(r.draft);
     return {
       id: r.id, published: Boolean(r.published_at), title: d.title, category: d.category, description: d.description, level: d.level, teams: d.teams || [],
-      lessons: (d.lessons || []).map(l => ({id: l.id, title: l.title, duration: l.duration, intro: l.intro, body: sectionsText(l.sections), video: videoUrl(firstVideo(l.sections || [])), docs: docLinks(l.docs)}))
+      lessons: (d.lessons || []).map(l => ({id: l.id, title: l.title, duration: l.duration, intro: l.intro, body: sectionsText(l.sections), video: firstVideo(l.sections || []), docs: docLinks(l.docs)}))
     };
   });
 }
@@ -100,7 +101,7 @@ export async function importCourses(db, body, {ctx, userId}) {
       const links = (Array.isArray(l.docs) ? l.docs : String(l.docs ?? '').split(/\n|\s+(?=https?:)/)).map(s => String(s).trim()).filter(Boolean);
       // Isi & video sama dengan versi editor → pertahankan bagian aslinya (format, gambar, video tetap utuh).
       let sections;
-      if (prev && same(text, sectionsText(prev.sections || [])) && same(video ? video : '', videoUrl(firstVideo(prev.sections || [])))) sections = prev.sections || [];
+      if (prev && same(text, sectionsText(prev.sections || [])) && sameVideo(video, firstVideo(prev.sections || []))) sections = prev.sections || [];
       else {
         if (prev && (prev.sections || []).some(s => s.image || /<(img|table|iframe|ul|ol|strong|em|h\d)/i.test(s.html || ''))) replaced.push(title);
         sections = text || video ? [{heading: '', body: text, videoUrl: video}] : [];

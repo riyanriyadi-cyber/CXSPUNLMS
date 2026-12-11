@@ -47,6 +47,18 @@ export function youtubeId(input) {
   return id && /^[A-Za-z0-9_-]{11}$/.test(id) ? id : null;
 }
 
+// Video Google Drive: link file (…/file/d/ID/view, open?id=ID, uc?id=ID). Diputar lewat pemutar pratinjau Drive.
+export function driveVideoId(input) {
+  if (!input) return '';
+  let url; try {url = new URL(String(input).trim());} catch {return null;}
+  if (url.protocol !== 'https:' || url.hostname.toLowerCase() !== 'drive.google.com') return null;
+  const m = url.pathname.match(/^\/(?:u\/\d+\/)?file\/d\/([A-Za-z0-9_-]{10,})/);
+  const id = m?.[1] || (['/open', '/uc'].includes(url.pathname) ? url.searchParams.get('id') : null);
+  return id && /^[A-Za-z0-9_-]{10,}$/.test(id) ? id : null;
+}
+// Bentuk penyimpanan video → link yang bisa dibuka/ditulis ulang di editor atau Excel.
+export const videoLink = v => !v ? '' : v.youtubeId ? `https://www.youtube.com/watch?v=${v.youtubeId}` : v.driveId ? `https://drive.google.com/file/d/${v.driveId}/view` : '';
+
 // Gambar hanya boleh dari bucket Storage milik proyek ini (juga dibatasi CSP img-src).
 export const mediaPrefix = supabaseUrl => `${supabaseUrl}/storage/v1/object/public/${MEDIA_BUCKET}/`;
 
@@ -62,11 +74,18 @@ function section(s, i, label, ctx) {
     if (!imageUrl.startsWith(mediaPrefix(ctx.supabaseUrl)) || /["'<>\s]/.test(imageUrl)) bad(`${where}: gambar harus diunggah lewat tombol Unggah gambar.`);
     out.image = {url: imageUrl, alt: str(s.image?.alt ?? s.imageAlt, 200, `${where}: teks alternatif gambar`), caption: str(s.image?.caption, 200, `${where}: keterangan gambar`)};
   }
-  const rawVideo = s.video?.youtubeId ?? s.video?.url ?? s.videoUrl ?? '';
-  if (rawVideo) {
-    const id = youtubeId(rawVideo);
-    if (!id) bad(`${where}: link YouTube tidak dikenali.`);
-    out.video = {youtubeId: id, title: str(s.video?.title, 160, `${where}: judul video`)};
+  const title = () => str(s.video?.title, 160, `${where}: judul video`);
+  if (s.video?.driveId) {
+    if (!/^[A-Za-z0-9_-]{10,}$/.test(String(s.video.driveId))) bad(`${where}: link Google Drive tidak dikenali.`);
+    out.video = {driveId: String(s.video.driveId), title: title()};
+  } else {
+    const rawVideo = s.video?.youtubeId ?? s.video?.url ?? s.videoUrl ?? '';
+    if (rawVideo) {
+      const yt = youtubeId(rawVideo), drive = yt ? null : driveVideoId(rawVideo);
+      if (yt) out.video = {youtubeId: yt, title: title()};
+      else if (drive) out.video = {driveId: drive, title: title()};
+      else bad(`${where}: link video tidak dikenali. Gunakan link YouTube atau link file Google Drive.`);
+    }
   }
   return out;
 }

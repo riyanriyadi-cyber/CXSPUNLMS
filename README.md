@@ -58,6 +58,10 @@ Keamanan: HTML dari editor disaring ketat di server (`server/rich.mjs`, daftar i
 | `supabase/seed/catalog.json` | Materi contoh awal (sudah dimasukkan oleh migrasi 2) |
 | `tests/` | Uji API peserta & admin (Postgres in-memory) |
 
+## Upgrade ke v4.3 (video Google Drive)
+
+Upload isi ZIP, tunggu deploy, cek `"version":"4.3.0"`. Tidak ada perubahan database. Kolom video di setiap bagian modul/artikel/SOP (dan kolom `link_video` di template course) kini menerima link YouTube **atau** link file video Google Drive (`https://drive.google.com/file/d/…/view`). Video Drive diputar lewat pemutar Drive di dalam halaman; atur sharing file ke "Siapa saja yang memiliki link". Tombol ▶ di toolbar isi tetap khusus YouTube.
+
 ## Upgrade ke v4.2 (impor course)
 
 Upload isi ZIP, tunggu deploy, cek `"version":"4.2.0"`. Tidak ada perubahan database.
