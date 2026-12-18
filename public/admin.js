@@ -268,9 +268,9 @@
   }
   function audienceField(kind, d) {
     if (kind === 'quiz' && d.course) {const c = items.find(i => i.kind === 'course' && i.id === d.course); return `<div class="aud-field"><span class="ed-label">Untuk tim</span><p class="hint">Mengikuti course terkait${c ? ` "<b>${esc(c.title)}</b>"` : ''}: ${teamChips(c?.teams || [])}. Ubah audiens di course tersebut.</p></div>`;}
-    const sel = d.teams || [];
-    return `<div class="aud-field"><span class="ed-label">Untuk tim</span><div class="aud-choice"><label class="team-check"><input type="radio" name="aud-mode" value="all" data-aud-mode ${sel.length ? '' : 'checked'} /> Semua tim</label><label class="team-check"><input type="radio" name="aud-mode" value="some" data-aud-mode ${sel.length ? 'checked' : ''} ${teamList?.length ? '' : 'disabled'} /> Tim tertentu</label></div>
-      ${sel.length || editor.audSome ? teamChecks('aud-team', sel, {attr: 'data-aud-team'}) : ''}${teamList?.length ? '' : '<p class="hint">Belum ada tim. Buat dulu di menu <a href="#teams">Tim</a>.</p>'}
+    const sel = d.teams || [], some = sel.length > 0 || !!editor.audSome;
+    return `<div class="aud-field"><span class="ed-label">Untuk tim</span><div class="aud-choice"><label class="team-check"><input type="radio" name="aud-mode" value="all" data-aud-mode ${some ? '' : 'checked'} /> Semua tim</label><label class="team-check"><input type="radio" name="aud-mode" value="some" data-aud-mode ${some ? 'checked' : ''} ${teamList?.length ? '' : 'disabled'} /> Tim tertentu</label></div>
+      ${some ? teamChecks('aud-team', sel, {attr: 'data-aud-team'}) : ''}${teamList?.length ? '' : '<p class="hint">Belum ada tim. Buat dulu di menu <a href="#teams">Tim</a>.</p>'}
       <small class="hint">${kind === 'course' ? 'Quiz yang ditautkan ke course ini ikut mengikuti audiensnya.' : 'Peserta di luar tim yang dipilih tidak melihat materi ini.'}</small></div>`;
   }
   function renderEditor() {
@@ -343,6 +343,10 @@
     editor = {kind: editor.kind, id: editor.id, draft: item.draft, revision: item.revision, status: item.status, publishedAt: item.publishedAt, dirty: false, error: ''};
   }
   async function save() {
+    // Daftar tim kosong berarti "Semua tim" di server, jadi "Tim tertentu" tanpa centang tidak boleh tersimpan.
+    if (editor.audSome && !editor.draft.teams?.length && !(editor.kind === 'quiz' && editor.draft.course)) {
+      editor.error = 'Centang minimal satu tim, atau pilih "Semua tim".'; editor.conflict = false; renderEditor(); window.scrollTo({top: 0, behavior: 'smooth'}); return false;
+    }
     try {
       const {item} = await api.post(`/api/admin/content/${editor.kind}/${editor.id}`, {draft: editor.draft, baseRevision: editor.revision});
       applyItem(item); renderEditor(); toast('Draft tersimpan.'); return true;
