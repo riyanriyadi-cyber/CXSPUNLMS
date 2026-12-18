@@ -1,0 +1,23 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      // Menjalankan server lokal. Bila port 4173 sudah dipakai server yang berjalan, server itu yang dipakai.
+      "label": "LMS: jalankan server",
+      "type": "shell",
+      "command": "curl -s -o /dev/null -w 'LMS %{http_code}\\n' http://127.0.0.1:4173/ || npm run dev",
+      "options": { "cwd": "${workspaceFolder}" },
+      "isBackground": true,
+      "presentation": { "reveal": "silent", "panel": "dedicated" },
+      "problemMatcher": {
+        "owner": "lms-dev",
+        "pattern": { "regexp": "^__tidak_dipakai__(.*)$", "file": 1, "message": 1 },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "^LMS 000",
+          "endsPattern": "LMS 200|\\(dev\\) .*http://localhost:"
+        }
+      }
+    }
+  ]
+}

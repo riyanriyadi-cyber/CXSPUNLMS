@@ -1,0 +1,21 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "LMS: peserta",
+      "type": "editor-browser",
+      "request": "launch",
+      "url": "http://localhost:4173/",
+      "webRoot": "${workspaceFolder}/public",
+      "preLaunchTask": "LMS: jalankan server"
+    },
+    {
+      "name": "LMS: admin",
+      "type": "editor-browser",
+      "request": "launch",
+      "url": "http://localhost:4173/admin.html",
+      "webRoot": "${workspaceFolder}/public",
+      "preLaunchTask": "LMS: jalankan server"
+    }
+  ]
+}
