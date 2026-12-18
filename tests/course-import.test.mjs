@@ -65,7 +65,7 @@ test('Impor & ekspor course', async t => {
     assert.equal((await call(`/api/courses/${id}/lessons/0/complete`, {token: L.token, body: {}})).status, 200);
 
     const ex = (await call('/api/admin/export/courses', {token: adm})).data.courses.find(c => c.id === id);
-    assert.equal(ex.lessons[0].body, 'Paragraf satu.\n\nParagraf dua\nbaris baru.');
+    assert.equal(ex.lessons[0].body, 'Paragraf **satu**.\n\nParagraf dua\nbaris baru.', 'format tebal ikut diekspor');
     assert.equal(ex.lessons[0].video, 'https://www.youtube.com/watch?v=dQw4w9WgXcQ');
     assert.equal(ex.lessons[1].video, 'https://drive.google.com/file/d/1DriveVideoIdAbc/view');
     // urutan dibalik, modul 2 diganti judulnya, modul baru ditambah
@@ -90,5 +90,36 @@ test('Impor & ekspor course', async t => {
     const dry2 = (await call('/api/admin/import/courses', {token: adm, body: {dryRun: true, courses: [{row: 2, id, lessons: [{row: 2, id: ex.lessons[0].id, body: 'Isi baru'}]}]}})).data;
     assert.deepEqual(dry2.items[0].replaced, ['Pengenalan']);
     assert.equal((await call('/api/admin/import/courses', {token: adm, body: {dryRun: true, courses: [{row: 2, id, lessons: [{row: 2, id: 'zzz'}]}]}})).data.errors[0].message.includes('modul_id "zzz"'), true);
+    // file ekspor lama (tanpa tanda **) yang tidak diubah juga tidak menimpa format dari editor
+    const lama = (await call('/api/admin/import/courses', {token: adm, body: {dryRun: true, courses: [{row: 2, id, lessons: [{row: 2, id: ex.lessons[0].id, body: 'Paragraf satu.\n\nParagraf dua\nbaris baru.', video: ex.lessons[0].video}]}]}})).data.items[0];
+    assert.equal(lama.lessons[0].change, 'kept'); assert.match(lama.lessons[0].sections[0].html, /<strong>satu<\/strong>/);
+  });
+
+  await t.test('tanda format: pratinjau, judul bagian, video di atas, rapikan modul polos', async () => {
+    const isi = '■ TUJUAN\n• satu\n• dua\n\n■ LANGKAH\n1. a\n2. b';
+    const courses = [{row: 2, title: 'Format Rapi', category: 'Umum', description: 'd', lessons: [{row: 2, title: 'M1', body: isi, video: 'https://youtu.be/dQw4w9WgXcQ'}, {row: 3, title: 'M2', body: 'Polos saja.'}]}];
+    const dry = (await call('/api/admin/import/courses', {token: adm, body: {dryRun: true, courses}})).data;
+    assert.equal(dry.ok, true, JSON.stringify(dry.errors));
+    assert.deepEqual(dry.items[0].lessons[0].sections.map(s => [s.heading, Boolean(s.video)]), [['', true], ['TUJUAN', false], ['LANGKAH', false]]);
+    const saved = (await call('/api/admin/import/courses', {token: adm, body: {dryRun: false, courses}})).data;
+    assert.equal(saved.items[0].lessons, undefined, 'pratinjau hanya dikirim sebelum menyimpan');
+    const fid = (await call('/api/admin/content', {token: adm})).data.items.find(i => i.title === 'Format Rapi').id;
+    assert.equal((await call(`/api/admin/content/course/${fid}/publish`, {token: adm, body: {}})).status, 200);
+
+    // modul polos hasil impor versi lama → ekspor → impor tanpa diubah → dirapikan, judul video & id tetap
+    const it = (await call(`/api/admin/content/course/${fid}`, {token: adm})).data.item;
+    it.draft.lessons[0].sections = [{heading: '', html: '<p>■ TUJUAN</p><p>• satu<br />• dua</p>', video: {youtubeId: 'dQw4w9WgXcQ', title: 'Judul video'}}];
+    await call(`/api/admin/content/course/${fid}`, {token: adm, body: {draft: it.draft, baseRevision: it.revision}});
+    const ex = (await call('/api/admin/export/courses', {token: adm})).data.courses.find(c => c.id === fid);
+    const again = [{row: 2, id: fid, lessons: ex.lessons.map((l, i) => ({row: 2 + i, ...l, docs: ''}))}];
+    const r = (await call('/api/admin/import/courses', {token: adm, body: {dryRun: true, courses: again}})).data.items[0];
+    assert.deepEqual(r.tidied, ['M1']); assert.deepEqual(r.replaced, []); assert.deepEqual(r.lessons.map(l => l.change), ['tidied', 'kept']);
+    assert.deepEqual(r.lessons[0].sections, [{heading: '', html: '', video: {youtubeId: 'dQw4w9WgXcQ', title: 'Judul video'}}, {heading: 'TUJUAN', html: '<ul><li><p>satu</p></li><li><p>dua</p></li></ul>'}]);
+    await call('/api/admin/import/courses', {token: adm, body: {dryRun: false, courses: again}});
+    assert.equal((await call(`/api/admin/content/course/${fid}`, {token: adm})).data.item.draft.lessons[0].id, ex.lessons[0].id);
+
+    // hanya memecah paragraf (baris baru) sudah dianggap perubahan
+    const m2 = {row: 3, id: ex.lessons[1].id, body: 'Polos\n\nsaja.'};
+    assert.equal((await call('/api/admin/import/courses', {token: adm, body: {dryRun: true, courses: [{row: 2, id: fid, lessons: [m2]}]}})).data.items[0].lessons[0].sections[0].html, '<p>Polos</p><p>saja.</p>');
   });
 });

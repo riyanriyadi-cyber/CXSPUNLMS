@@ -5176,7 +5176,7 @@ var require_container = __commonJS({
     var Node2 = require_node();
     var { isClean, my } = require_symbols();
     var AtRule;
-    var parse4;
+    var parse5;
     var Root2;
     var Rule;
     function cleanSource(nodes) {
@@ -5343,7 +5343,7 @@ var require_container = __commonJS({
       }
       normalize(nodes, sample) {
         if (typeof nodes === "string") {
-          nodes = cleanSource(parse4(nodes).nodes);
+          nodes = cleanSource(parse5(nodes).nodes);
         } else if (typeof nodes === "undefined") {
           nodes = [];
         } else if (Array.isArray(nodes)) {
@@ -5552,7 +5552,7 @@ var require_container = __commonJS({
       }
     };
     Container.registerParse = (dependant) => {
-      parse4 = dependant;
+      parse5 = dependant;
     };
     Container.registerRule = (dependant) => {
       Rule = dependant;
@@ -9125,7 +9125,7 @@ var require_parse = __commonJS({
     var Container = require_container();
     var Input = require_input();
     var Parser2 = require_parser();
-    function parse4(css, opts) {
+    function parse5(css, opts) {
       let input = new Input(css, opts);
       let parser = new Parser2(input);
       try {
@@ -9146,9 +9146,9 @@ var require_parse = __commonJS({
       }
       return parser.root;
     }
-    module.exports = parse4;
-    parse4.default = parse4;
-    Container.registerParse(parse4);
+    module.exports = parse5;
+    parse5.default = parse5;
+    Container.registerParse(parse5);
   }
 });
 
@@ -9255,7 +9255,7 @@ var require_lazy_result = __commonJS({
     var Container = require_container();
     var Document2 = require_document();
     var MapGenerator = require_map_generator();
-    var parse4 = require_parse();
+    var parse5 = require_parse();
     var Result2 = require_result();
     var Root2 = require_root();
     var stringify2 = require_stringify();
@@ -9389,7 +9389,7 @@ var require_lazy_result = __commonJS({
             opts.map.prev = css.map;
           }
         } else {
-          let parser = parse4;
+          let parser = parse5;
           if (opts.syntax) parser = opts.syntax.parse;
           if (opts.parser) parser = opts.parser;
           if (parser.parse) parser = parser.parse;
@@ -9780,7 +9780,7 @@ var require_no_work_result = __commonJS({
   "node_modules/postcss/lib/no-work-result.js"(exports, module) {
     "use strict";
     var MapGenerator = require_map_generator();
-    var parse4 = require_parse();
+    var parse5 = require_parse();
     var Result2 = require_result();
     var stringify2 = require_stringify();
     var warnOnce = require_warn_once();
@@ -9808,7 +9808,7 @@ var require_no_work_result = __commonJS({
           return this._root;
         }
         let root;
-        let parser = parse4;
+        let parser = parse5;
         try {
           root = parser(this._css, this._opts);
         } catch (error) {
@@ -9963,7 +9963,7 @@ var require_postcss = __commonJS({
     var LazyResult = require_lazy_result();
     var list = require_list();
     var Node2 = require_node();
-    var parse4 = require_parse();
+    var parse5 = require_parse();
     var Processor = require_processor();
     var Result2 = require_result();
     var Root2 = require_root();
@@ -10008,7 +10008,7 @@ var require_postcss = __commonJS({
       return creator;
     };
     postcss.stringify = stringify2;
-    postcss.parse = parse4;
+    postcss.parse = parse5;
     postcss.fromJSON = fromJSON;
     postcss.list = list;
     postcss.comment = (defaults) => new Comment3(defaults);
@@ -11938,13 +11938,13 @@ var init_query = __esm({
         this.streaming = true;
         return this;
       }
-      cursor(rows = 1, fn) {
+      cursor(rows2 = 1, fn) {
         this.options.simple = false;
-        if (typeof rows === "function") {
-          fn = rows;
-          rows = 1;
+        if (typeof rows2 === "function") {
+          fn = rows2;
+          rows2 = 1;
         }
-        this.cursorRows = rows;
+        this.cursorRows = rows2;
         if (typeof fn === "function")
           return this.cursorFn = fn, this;
         let prev;
@@ -12522,7 +12522,7 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
     target_session_attrs
   } = options;
   const sent = queue_default(), id = uid++, backend = { pid: null, secret: null }, idleTimer = timer(end, options.idle_timeout), lifeTimer = timer(end, options.max_lifetime), connectTimer = timer(connectTimedOut, options.connect_timeout);
-  let socket = null, cancelMessage, errorResponse = null, result = new Result(), incoming = Buffer.alloc(0), needsTypes = options.fetch_types, backendParameters = {}, statements = {}, statementId = Math.random().toString(36).slice(2), statementCount = 1, closedTime = 0, remaining = 0, hostIndex = 0, retries = 0, length = 0, delay = 0, rows = 0, serverSignature = null, nextWriteTimer = null, terminated = false, incomings = null, results = null, initial = null, ending = null, stream = null, chunk = null, ended = null, nonce = null, query = null, final = null;
+  let socket = null, cancelMessage, errorResponse = null, result = new Result(), incoming = Buffer.alloc(0), needsTypes = options.fetch_types, backendParameters = {}, statements = {}, statementId = Math.random().toString(36).slice(2), statementCount = 1, closedTime = 0, remaining = 0, hostIndex = 0, retries = 0, length = 0, delay = 0, rows2 = 0, serverSignature = null, nextWriteTimer = null, terminated = false, incomings = null, results = null, initial = null, ending = null, stream = null, chunk = null, ended = null, nonce = null, query = null, final = null;
   const connection2 = {
     queue: queues.closed,
     idleTimer,
@@ -12874,7 +12874,7 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
       value = length2 === -1 ? null : query.isRaw === true ? x.subarray(index, index += length2) : column.parser === void 0 ? x.toString("utf8", index, index += length2) : column.parser.array === true ? column.parser(x.toString("utf8", index + 1, index += length2)) : column.parser(x.toString("utf8", index, index += length2));
       query.isRaw ? row[i] = query.isRaw === true ? value : transform.value.from ? transform.value.from(value, column) : value : row[column.name] = transform.value.from ? transform.value.from(value, column) : value;
     }
-    query.forEachFn ? query.forEachFn(transform.row.from ? transform.row.from(row) : row, result) : result[rows++] = transform.row.from ? transform.row.from(row) : row;
+    query.forEachFn ? query.forEachFn(transform.row.from ? transform.row.from(row) : row, result) : result[rows2++] = transform.row.from ? transform.row.from(row) : row;
   }
   function ParameterStatus(x) {
     const [k, v] = x.toString("utf8", 5, x.length - 1).split(bytes_default.N);
@@ -12920,7 +12920,7 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
     connection2.reserved ? !connection2.reserved.release && x[5] === 73 ? ending ? terminate() : (connection2.reserved = null, onopen(connection2)) : connection2.reserved() : ending ? terminate() : onopen(connection2);
   }
   function CommandComplete(x) {
-    rows = 0;
+    rows2 = 0;
     for (let i = x.length - 1; i > 0; i--) {
       if (x[i] === 32 && x[i + 1] < 58 && result.count === null)
         result.count = +x.toString("utf8", i + 1, x.length - 1);
@@ -13111,7 +13111,7 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
   async function PortalSuspended() {
     try {
       const x = await Promise.resolve(query.cursorFn(result));
-      rows = 0;
+      rows2 = 0;
       x === CLOSE ? write(Close(query.portal)) : (result = new Result(), write(Execute("", query.cursorRows)));
     } catch (err) {
       write(Sync);
@@ -13217,9 +13217,9 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
   function Describe(x, name = "") {
     return bytes_default().D().str(x).str(name + bytes_default.N).end();
   }
-  function Execute(portal = "", rows2 = 0) {
+  function Execute(portal = "", rows3 = 0) {
     return Buffer.concat([
-      bytes_default().E().str(portal + bytes_default.N).i32(rows2).end(),
+      bytes_default().E().str(portal + bytes_default.N).i32(rows3).end(),
       Flush
     ]);
   }
@@ -13432,7 +13432,7 @@ function Subscribe(postgres2, options) {
     }
     function data(x2) {
       if (x2[0] === 119) {
-        parse3(x2.subarray(25), state2, sql3.options.parsers, handle2, options.transform);
+        parse4(x2.subarray(25), state2, sql3.options.parsers, handle2, options.transform);
       } else if (x2[0] === 107 && x2[17]) {
         state2.lsn = x2.subarray(1, 9);
         pong();
@@ -13462,7 +13462,7 @@ function Subscribe(postgres2, options) {
 function Time(x) {
   return new Date(Date.UTC(2e3, 0, 1) + Number(x / BigInt(1e3)));
 }
-function parse3(x, state, parsers2, handle2, transform) {
+function parse4(x, state, parsers2, handle2, transform) {
   const char = (acc, [k, v]) => (acc[k.charCodeAt(0)] = v, acc);
   Object.entries({
     R: (x2) => {
@@ -23551,6 +23551,7 @@ function normalize(kind, d, ctx) {
   bad("Jenis konten tidak dikenal.");
 }
 var filled = (list) => (list || []).filter((x) => x.url || x.ref);
+var courseView = (d) => ({ ...d, lessons: d.lessons.map((l) => ({ ...l, docs: filled(l.docs) })), label: d.category.toUpperCase(), minutes: d.lessons.reduce((n, l) => n + l.duration, 0) });
 function forPublish(kind, d) {
   const need = (cond, msg) => {
     if (!cond) bad(msg);
@@ -23571,8 +23572,7 @@ function forPublish(kind, d) {
       need(l.intro || l.sections.length, `Modul ${i + 1}: isi pengantar atau minimal 1 bagian.`);
       l.sections.forEach((s, j) => need(s.heading || hasRichContent(s.html) || s.image || s.video, `Modul ${i + 1}, bagian ${j + 1} masih kosong.`));
     });
-    const lessons = d.lessons.map((l) => ({ ...l, docs: filled(l.docs) }));
-    return { ...d, lessons, label: d.category.toUpperCase(), minutes: d.lessons.reduce((n, l) => n + l.duration, 0) };
+    return courseView(d);
   }
   if (kind === "quiz") {
     need(d.questions.length, "Quiz butuh minimal 1 pertanyaan sebelum publish.");
@@ -23599,9 +23599,9 @@ var iso = (v) => v instanceof Date ? v.toISOString() : String(v);
 var parseJson = (v) => typeof v === "string" ? JSON.parse(v) : v;
 var LIST = { course: "courses", quiz: "quizzes", article: "articles", sop: "sops" };
 async function loadCatalog(db) {
-  const rows = await sql(db, "SELECT kind,id,published,published_at FROM content_items WHERE published IS NOT NULL ORDER BY sort_order, created_at, id").all();
+  const rows2 = await sql(db, "SELECT kind,id,published,published_at FROM content_items WHERE published IS NOT NULL ORDER BY sort_order, created_at, id").all();
   const catalog = { courses: [], quizzes: [], articles: [], sops: [] };
-  for (const r of rows.results) catalog[LIST[r.kind]]?.push({ ...parseJson(r.published), id: r.id, version: iso(r.published_at) });
+  for (const r of rows2.results) catalog[LIST[r.kind]]?.push({ ...parseJson(r.published), id: r.id, version: iso(r.published_at) });
   return catalog;
 }
 
@@ -23645,13 +23645,13 @@ async function buildRaport(db, userId, period, catalog) {
   const courses = [];
   for (const c of catalog.courses) {
     const byId = new Map(c.lessons.map((l) => [l.id, l]));
-    const rows = p.results.filter((x) => x.course_id === c.id && byId.has(x.lesson_id));
+    const rows2 = p.results.filter((x) => x.course_id === c.id && byId.has(x.lesson_id));
     const enrolled = e.results.find((x) => x.course_id === c.id);
-    const cumulative = rows.filter((x) => upToEnd(x.completed_at));
-    const startCandidates = [enrolled?.created_at, rows[0]?.completed_at].filter(Boolean).map(t);
+    const cumulative = rows2.filter((x) => upToEnd(x.completed_at));
+    const startCandidates = [enrolled?.created_at, rows2[0]?.completed_at].filter(Boolean).map(t);
     const startedAt = startCandidates.length ? Math.min(...startCandidates) : null;
     if (startedAt === null || to && startedAt > to.getTime()) continue;
-    const period2 = rows.filter((x) => inPeriod(x.completed_at));
+    const period2 = rows2.filter((x) => inPeriod(x.completed_at));
     for (const x of period2) lessonEvents.push({ at: x.completed_at, minutes: byId.get(x.lesson_id).duration });
     const done = cumulative.length, total = c.lessons.length;
     courses.push({
@@ -23671,8 +23671,8 @@ async function buildRaport(db, userId, period, catalog) {
   const quizzes = catalog.quizzes.map((q) => {
     const all = quizEvents.filter((x) => x.quiz_id === q.id);
     if (!all.length) return null;
-    const rows = all.filter((x) => x.status !== "pending"), pending = all.length - rows.length;
-    const best = rows.length ? Math.max(...rows.map((x) => x.score)) : null, last = rows[rows.length - 1];
+    const rows2 = all.filter((x) => x.status !== "pending"), pending = all.length - rows2.length;
+    const best = rows2.length ? Math.max(...rows2.map((x) => x.score)) : null, last = rows2[rows2.length - 1];
     return { id: q.id, title: q.title, category: q.category, best, last: last ? last.score : null, attempts: all.length, pending, passed: best !== null && best >= 80, firstAt: iso2(all[0].created_at), lastAt: iso2(all[all.length - 1].created_at) };
   }).filter(Boolean);
   const articles = r.results.filter((x) => inPeriod(x.read_at)).map((x) => {
@@ -23731,14 +23731,14 @@ async function buildRaport(db, userId, period, catalog) {
 
 // server/teams.mjs
 async function listTeams(db) {
-  const rows = (await sql(db, `SELECT t.id,t.name,(SELECT count(*) FROM user_teams ut WHERE ut.team_id=t.id) AS members FROM teams t ORDER BY lower(t.name)`).all()).results;
+  const rows2 = (await sql(db, `SELECT t.id,t.name,(SELECT count(*) FROM user_teams ut WHERE ut.team_id=t.id) AS members FROM teams t ORDER BY lower(t.name)`).all()).results;
   const usage = await contentUsage(db);
-  return rows.map((r) => ({ id: r.id, name: r.name, members: Number(r.members), content: usage[r.id] || 0 }));
+  return rows2.map((r) => ({ id: r.id, name: r.name, members: Number(r.members), content: usage[r.id] || 0 }));
 }
 async function contentUsage(db) {
-  const rows = (await sql(db, "SELECT draft->'teams' AS d, published->'teams' AS p FROM content_items").all()).results;
+  const rows2 = (await sql(db, "SELECT draft->'teams' AS d, published->'teams' AS p FROM content_items").all()).results;
   const n = {};
-  for (const r of rows) {
+  for (const r of rows2) {
     const ids = /* @__PURE__ */ new Set([...parse(r.d) || [], ...parse(r.p) || []]);
     for (const id of ids) n[id] = (n[id] || 0) + 1;
   }
@@ -23915,12 +23915,12 @@ function allowedIds(onb) {
 async function onboardingOverview(db, catalog) {
   const settings = await getSettings(db), teamMap = await teamsByUser(db);
   const progFor = (id) => program(settings, scopeCatalog(catalog, teamMap[id] || []), teamMap[id] || []);
-  const rows = (await sql(db, `SELECT u.id,u.name,u.email,u.onboarding_required,u.onboarding_started_at,u.onboarding_due_at,u.onboarding_completed_at,u.onboarding_completed_by,
+  const rows2 = (await sql(db, `SELECT u.id,u.name,u.email,u.onboarding_required,u.onboarding_started_at,u.onboarding_due_at,u.onboarding_completed_at,u.onboarding_completed_by,
       cb.name AS completed_by_name, au.last_sign_in_at
     FROM users u LEFT JOIN users cb ON cb.id=u.onboarding_completed_by LEFT JOIN auth.users au ON au.id=u.id
     WHERE u.onboarding_required ORDER BY u.onboarding_completed_at NULLS FIRST, u.onboarding_due_at NULLS LAST, lower(u.name)`).all()).results;
   const progress = {}, best = {}, pending = {};
-  if (rows.length) {
+  if (rows2.length) {
     const [p, a] = await Promise.all([
       sql(db, "SELECT p.user_id,p.course_id,p.lesson_id FROM lesson_progress p JOIN users u ON u.id=p.user_id WHERE u.onboarding_required").all(),
       sql(db, "SELECT a.user_id,a.quiz_id,a.score,a.status FROM quiz_attempts a JOIN users u ON u.id=a.user_id WHERE u.onboarding_required").all()
@@ -23937,7 +23937,7 @@ async function onboardingOverview(db, catalog) {
     }
   }
   const people = [];
-  for (const r of rows) {
+  for (const r of rows2) {
     const prog = progFor(r.id);
     const ev = evaluate(prog, progress[r.id] || {}, best[r.id] || {}, pending[r.id] || {});
     if (!r.onboarding_completed_at && r.onboarding_started_at && prog.length && ev.done === ev.total) {
@@ -24137,17 +24137,190 @@ async function api(request, { db, user, origin }) {
 // server/admin.mjs
 import { randomUUID } from "node:crypto";
 
+// server/import-text.mjs
+var esc2 = (s) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+var inline = (s) => esc2(s.trim()).replace(/\*\*(?=\S)(.+?)(?<=\S)\*\*/g, "<strong>$1</strong>");
+var HEADING = /^(?:[■◼⬛]\uFE0F?\s*|#\s+)(.+)$/u;
+var SUBHEADING = /^#{2,4}\s+(.+)$/;
+var BULLET = /^(?:[•●▪◦‣·]\s*|[-–*]\s+)(.+)$/u;
+var NUMBER = /^(\d{1,3})[.)]\s+(.+)$/;
+var QUOTE = /^>\s?(.*)$/;
+var MAX_HEADING = 160;
+function isCapsLine(line) {
+  const t = String(line).trim();
+  if (!t || t.length > 80 || /[.!?…,;]$/.test(t) || [HEADING, SUBHEADING, BULLET, NUMBER, QUOTE].some((re) => re.test(t))) return false;
+  return (t.match(new RegExp("\\p{L}", "gu")) || []).length >= 3 && t === t.toUpperCase() && t !== t.toLowerCase();
+}
+var listHtml = (l) => `<${l.type}${l.type === "ol" && l.start !== 1 ? ` start="${l.start}"` : ""}>${l.items.map((i) => `<li><p>${i.lines.map(inline).join("<br>")}</p>${i.subs.map(listHtml).join("")}</li>`).join("")}</${l.type}>`;
+var continues = (list, type, n) => list.type === type && (type === "ul" || n === list.start + list.items.length);
+function textToSections(text) {
+  const lines = String(text ?? "").replace(/\r\n?/g, "\n").replace(/\u00a0/g, " ").replace(/\t/g, "    ").split("\n");
+  const sections = [];
+  let para = [], quote = [], lists = [], gap = false;
+  const add = (html) => {
+    if (!sections.length) sections.push({ heading: "", html: "" });
+    sections.at(-1).html += html;
+  };
+  const flush = () => {
+    if (para.length) add(`<p>${para.map(inline).join("<br>")}</p>`);
+    if (quote.some(Boolean)) add(`<blockquote>${quote.join("\n").split(/\n{2,}/).filter((p) => p.trim()).map((p) => `<p>${p.trim().split("\n").map(inline).join("<br>")}</p>`).join("")}</blockquote>`);
+    if (lists.length) add(listHtml(lists[0]));
+    para = [];
+    quote = [];
+    lists = [];
+  };
+  const addItem = (type, n, indent, content) => {
+    const item = { lines: [content], subs: [] };
+    while (lists.length > 1 && indent < lists.at(-1).indent) lists.pop();
+    const top = lists.at(-1);
+    const nested = top && (indent >= top.indent + 2 || type === "ul" && top.type === "ol" && !gap);
+    if (top && !nested && continues(top, type, n)) {
+      top.items.push(item);
+      return;
+    }
+    let parent = nested ? top.items.at(-1) : null;
+    if (top && !nested && lists.length > 1) {
+      lists.pop();
+      parent = lists.at(-1).items.at(-1);
+    }
+    if (!parent) {
+      flush();
+      lists = [{ type, start: n, indent, items: [item] }];
+      return;
+    }
+    let sub = parent.subs.at(-1);
+    if (sub && continues(sub, type, n)) sub.items.push(item);
+    else {
+      sub = { type, start: n, indent: Math.max(indent, lists.at(-1).indent + 2), items: [item] };
+      parent.subs.push(sub);
+    }
+    lists.push(sub);
+  };
+  lines.forEach((raw, i) => {
+    const line = raw.trim(), indent = raw.length - raw.trimStart().length;
+    let m;
+    if (!line) {
+      if (para.length || quote.length) flush();
+      gap = true;
+      return;
+    }
+    if (m = line.match(QUOTE)) {
+      if (para.length || lists.length) flush();
+      quote.push(m[1].trim());
+    } else {
+      if (quote.length) flush();
+      if ((m = line.match(HEADING)) && m[1].replace(/\*\*/g, "").trim().length <= MAX_HEADING) {
+        flush();
+        sections.push({ heading: m[1].replace(/\*\*/g, "").trim(), html: "" });
+      } else if (m || (m = line.match(SUBHEADING))) {
+        flush();
+        add(`<p><strong>${inline(m[1].replace(/\*\*/g, ""))}</strong></p>`);
+      } else if (m = line.match(BULLET)) {
+        if (para.length) flush();
+        addItem("ul", 1, indent, m[1]);
+      } else if (m = line.match(NUMBER)) {
+        if (para.length) flush();
+        addItem("ol", Number(m[1]), indent, m[2]);
+      } else if (isCapsLine(line) && !isCapsLine(lines[i - 1] ?? "") && !isCapsLine(lines[i + 1] ?? "")) {
+        flush();
+        add(`<p><strong>${inline(line.replace(/\*\*/g, ""))}</strong></p>`);
+      } else if (lists.length && !gap && indent >= lists.at(-1).indent + 2) lists.at(-1).items.at(-1).lines.push(line);
+      else {
+        if (lists.length) flush();
+        para.push(line);
+      }
+    }
+    gap = false;
+  });
+  flush();
+  return sections.filter((s) => s.heading || s.html);
+}
+var hasStructure = (sections) => sections.length > 1 || sections.some((s) => s.heading || /<(ul|ol|strong|blockquote)\b/.test(s.html));
+var ENT = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
+var decode = (s) => s.replace(/&(?:#(\d+)|#x([0-9a-f]+)|([a-z]+));/gi, (all, d, x, name) => d || x ? String.fromCodePoint(Math.min(1114111, d ? Number(d) : parseInt(x, 16))) : ENT[name.toLowerCase()] ?? all);
+var VOID = /* @__PURE__ */ new Set(["br", "hr", "img", "col"]);
+function parse2(html) {
+  const root = { tag: "", kids: [] }, stack = [root];
+  for (const [, close, tag, attrs, text] of String(html || "").matchAll(/<(\/?)([a-z][a-z0-9]*)([^>]*)>|([^<]+)/gi)) {
+    const name = tag?.toLowerCase();
+    if (text !== void 0) stack.at(-1).kids.push({ text: decode(text).replace(/\s+/g, " ") });
+    else if (close) {
+      const at = stack.findLastIndex((n) => n.tag === name);
+      if (at > 0) stack.length = at;
+    } else {
+      const node = { tag: name, kids: [], start: Number(/\bstart="(\d+)"/.exec(attrs)?.[1]) || 1 };
+      stack.at(-1).kids.push(node);
+      if (!VOID.has(name)) stack.push(node);
+    }
+  }
+  return root;
+}
+var BLOCK = /* @__PURE__ */ new Set(["p", "div", "ul", "ol", "blockquote", "table", "hr", "h1", "h2", "h3", "h4", "h5", "h6"]);
+function inlineText(nodes, bold = false) {
+  return nodes.map((n) => {
+    if (n.text !== void 0) return n.text;
+    if (n.tag === "br") return "\n";
+    if (!bold && (n.tag === "strong" || n.tag === "b")) return inlineText(n.kids, true).split("\n").map((l) => l.trim() ? l.replace(/^(\s*)(.*?)(\s*)$/, "$1**$2**$3") : l).join("\n");
+    return inlineText(n.kids, bold);
+  }).join("");
+}
+var tidy = (s) => s.split("\n").map((l) => l.replace(/ {2,}/g, " ").trim()).join("\n").trim();
+function paragraph(nodes) {
+  const t = tidy(inlineText(nodes)), m = t.match(/^\*\*([^*\n]+)\*\*$/);
+  return m && isCapsLine(m[1]) ? m[1] : t;
+}
+function listLines(node, start, indent) {
+  let n = start;
+  return node.kids.filter((k) => k.tag === "li").flatMap((li) => {
+    const isList = (k) => k.tag === "ul" || k.tag === "ol";
+    const text = blocks(li.kids.filter((k) => !isList(k))).join(" ").replace(/\s*\n\s*/g, " ");
+    const subs = li.kids.filter(isList);
+    return [`${" ".repeat(indent)}${node.tag === "ol" ? `${n++}.` : "\u2022"} ${text}`, ...subs.flatMap((s) => listLines(s, s.start, indent + 2))];
+  });
+}
+var cells = (row) => row.kids.filter((k) => k.tag === "td" || k.tag === "th").map((c) => blocks(c.kids).join(" ").replace(/\s*\n\s*/g, " ")).join(" | ");
+var rows = (node) => node.kids.flatMap((k) => k.tag === "tr" ? [cells(k)] : k.kids ? rows(k) : []);
+function blocks(nodes) {
+  const out = [];
+  let run = [];
+  const end = () => {
+    const t = paragraph(run);
+    if (t) out.push(t);
+    run = [];
+  };
+  for (const n of nodes) {
+    if (!BLOCK.has(n.tag)) {
+      run.push(n);
+      continue;
+    }
+    end();
+    if (n.tag === "ul" || n.tag === "ol") out.push(listLines(n, n.start, 0).join("\n"));
+    else if (n.tag === "blockquote") out.push(blocks(n.kids).join("\n\n").split("\n").map((l) => l ? `> ${l}` : ">").join("\n"));
+    else if (n.tag === "table") out.push(rows(n).join("\n"));
+    else if (n.tag !== "hr") {
+      const t = n.tag === "div" ? blocks(n.kids).join("\n\n") : paragraph(n.kids);
+      if (t) out.push(t);
+    }
+  }
+  end();
+  return out.filter((t) => t.trim());
+}
+var sectionsToText = (sections = []) => sections.map((s) => [s.heading ? `\u25A0 ${s.heading}` : "", ...blocks(parse2(s.html).kids)].filter(Boolean).join("\n\n")).filter(Boolean).join("\n\n");
+
 // server/course-import.mjs
-var parse2 = (v) => typeof v === "string" ? JSON.parse(v) : v;
+var parse3 = (v) => typeof v === "string" ? JSON.parse(v) : v;
 var blank = (v) => v === void 0 || v === null || String(v).trim() === "";
-var ENT = { amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'", nbsp: " " };
+var ENT2 = { amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'", nbsp: " " };
 function htmlToText(html = "") {
-  return String(html).replace(/<br\s*\/?>/gi, "\n").replace(/<li[^>]*>/gi, "- ").replace(/<\/(p|div|h[1-6]|li|tr|blockquote|ul|ol|table)>/gi, "\n\n").replace(/<[^>]+>/g, "").replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (_, k) => ENT[k]).split("\n").map((l) => l.replace(/[ \t]+/g, " ").trim()).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  return String(html).replace(/<br\s*\/?>/gi, "\n").replace(/<li[^>]*>/gi, "- ").replace(/<\/(p|div|h[1-6]|li|tr|blockquote|ul|ol|table)>/gi, "\n\n").replace(/<[^>]+>/g, "").replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (_, k) => ENT2[k]).split("\n").map((l) => l.replace(/[ \t]+/g, " ").trim()).join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 function sectionsText(sections = []) {
   return sections.map((s) => [s.heading, htmlToText(s.html)].filter(Boolean).join("\n\n")).filter(Boolean).join("\n\n");
 }
-var same = (a, b2) => String(a || "").replace(/\s+/g, " ").trim() === String(b2 || "").replace(/\s+/g, " ").trim();
+var canon = (t) => String(t || "").replace(/\r\n?/g, "\n").replace(/[\u00a0\t]/g, " ").split("\n").map((l) => l.trimEnd().replace(/(\S) {2,}/g, "$1 ")).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+var same = (a, b2) => canon(a) === canon(b2);
+var isPlain = (sections) => sections.length === 1 && !sections[0].heading && !sections[0].image && !/<(?!\/?(p|br)\s*\/?>)/i.test(sections[0].html || "");
+var losesFormat = (sections, exported, text) => sections.some((s, i) => s.image || i && s.video || /<(img|table|iframe|em|u|s|a|hr|span)\b|\s(style|data-indent)=/i.test(s.html || "")) || exported.includes("**") && !text.includes("**") || /^■ /m.test(exported) && !/^\s*(■|# )/m.test(text);
 var firstVideo = (sections) => videoLink(sections.find((s) => s.video)?.video);
 var sameVideo = (a, b2) => {
   const key = (v) => {
@@ -24160,9 +24333,9 @@ var sameVideo = (a, b2) => {
 };
 var docLinks = (docs2) => (docs2 || []).filter((d) => d.url).map((d) => d.url);
 async function exportCourses(db) {
-  const rows = (await sql(db, "SELECT id,draft,published_at FROM content_items WHERE kind='course' ORDER BY sort_order, created_at, id").all()).results;
-  return rows.map((r) => {
-    const d = parse2(r.draft);
+  const rows2 = (await sql(db, "SELECT id,draft,published_at FROM content_items WHERE kind='course' ORDER BY sort_order, created_at, id").all()).results;
+  return rows2.map((r) => {
+    const d = parse3(r.draft);
     return {
       id: r.id,
       published: Boolean(r.published_at),
@@ -24171,7 +24344,7 @@ async function exportCourses(db) {
       description: d.description,
       level: d.level,
       teams: d.teams || [],
-      lessons: (d.lessons || []).map((l) => ({ id: l.id, title: l.title, duration: l.duration, intro: l.intro, body: sectionsText(l.sections), video: firstVideo(l.sections || []), docs: docLinks(l.docs) }))
+      lessons: (d.lessons || []).map((l) => ({ id: l.id, title: l.title, duration: l.duration, intro: l.intro, body: sectionsToText(l.sections), video: firstVideo(l.sections || []), docs: docLinks(l.docs) }))
     };
   });
 }
@@ -24197,7 +24370,7 @@ async function importCourses(db, body, { ctx, userId }) {
       }
       seen.add(existing.id);
     }
-    const base = existing ? parse2(existing.draft) : { title: "", category: "", description: "", level: "Fundamental", color: "peach", art: "conversation", teams: [], lessons: [] };
+    const base = existing ? parse3(existing.draft) : { title: "", category: "", description: "", level: "Fundamental", color: "peach", art: "conversation", teams: [], lessons: [] };
     const draftIn = { ...base };
     for (const [k, v] of [["title", c.title], ["category", c.category], ["description", c.description]]) if (!blank(v)) draftIn[k] = String(v).trim();
     if (!draftIn.title) {
@@ -24226,7 +24399,7 @@ async function importCourses(db, body, { ctx, userId }) {
       errors.push({ row: c.row, message: `${where}: course "${draftIn.title}" tidak punya modul.` });
       continue;
     }
-    const old = new Map((base.lessons || []).map((l) => [l.id, l])), used = /* @__PURE__ */ new Set(), replaced = [];
+    const old = new Map((base.lessons || []).map((l) => [l.id, l])), used = /* @__PURE__ */ new Set(), replaced = [], tidied = [], changes = [];
     draftIn.lessons = [];
     for (const l of c.lessons) {
       const at = `Baris ${l.row ?? "?"}`;
@@ -24261,12 +24434,22 @@ async function importCourses(db, body, { ctx, userId }) {
       const text = blank(l.body) ? "" : String(l.body).replace(/\r\n?/g, "\n").trim();
       const video = blank(l.video) ? "" : String(l.video).trim();
       const links = (Array.isArray(l.docs) ? l.docs : String(l.docs ?? "").split(/\n|\s+(?=https?:)/)).map((s) => String(s).trim()).filter(Boolean);
-      let sections;
-      if (prev && same(text, sectionsText(prev.sections || [])) && sameVideo(video, firstVideo(prev.sections || []))) sections = prev.sections || [];
-      else {
-        if (prev && (prev.sections || []).some((s) => s.image || /<(img|table|iframe|ul|ol|strong|em|h\d)/i.test(s.html || ""))) replaced.push(title);
-        sections = text || video ? [{ heading: "", body: text, videoUrl: video }] : [];
+      const before = prev?.sections || [], exported = sectionsToText(before), parsed = textToSections(text);
+      const videoKept = Boolean(prev) && sameVideo(video, firstVideo(before));
+      const unchanged = videoKept && (same(text, exported) || same(text, sectionsText(before)));
+      let sections = before, change = "kept";
+      if (!unchanged || isPlain(before) && hasStructure(parsed)) {
+        change = !prev ? "new" : unchanged ? "tidied" : "changed";
+        if (unchanged) tidied.push(title);
+        else if (prev && losesFormat(before, exported, text)) replaced.push(title);
+        sections = parsed;
+        if (video) {
+          const v = videoKept ? { video: before.find((s) => s.video).video } : { videoUrl: video };
+          if (sections[0] && !sections[0].heading) sections[0] = { ...sections[0], ...v };
+          else sections.unshift({ heading: "", html: "", ...v });
+        }
       }
+      changes.push(change);
       const prevDocs = prev?.docs || [];
       const docs2 = links.map((u) => prevDocs.find((d) => d.url === u) || { title: "", url: u });
       if (prev) {
@@ -24291,14 +24474,18 @@ async function importCourses(db, body, { ctx, userId }) {
     items.push({
       id: existing?.id || null,
       title: draft.title,
+      category: draft.category,
       action: existing ? "update" : "create",
       modules: draft.lessons.length,
       newModules: draft.lessons.filter((l) => !old.has(l.id)).length,
       removed,
       replaced,
+      tidied,
       published: Boolean(existing?.published_at),
       teams: draft.teams,
-      warning
+      warning,
+      // Untuk pratinjau tampilan sebelum disimpan (HTML sudah disaring oleh normalize).
+      lessons: draft.lessons.map(({ title, duration, intro, sections, docs: docs2 }, i) => ({ title, duration, intro, sections, docs: docs2, change: changes[i] }))
     });
     plans.push({ existing, draft });
   }
@@ -24314,7 +24501,7 @@ async function importCourses(db, body, { ctx, userId }) {
       await sql(db, "INSERT INTO content_items(kind,id,draft,sort_order,updated_by) VALUES('course',?,?::jsonb,?,?)", id, JSON.stringify(draft), Number(order.n), userId).run();
     }
   }
-  return { dryRun: false, ok: true, errors: [], items, summary: summary2 };
+  return { dryRun: false, ok: true, errors: [], items: items.map(({ lessons, ...i }) => i), summary: summary2 };
 }
 
 // server/admin.mjs
@@ -24353,7 +24540,7 @@ async function getItem(db, kind, id) {
 }
 var full = (row) => ({ ...summary(row), draft: parseJson4(row.draft) });
 async function userList(db) {
-  const rows = await sql(db, `SELECT au.id, au.email, au.created_at, au.last_sign_in_at,
+  const rows2 = await sql(db, `SELECT au.id, au.email, au.created_at, au.last_sign_in_at,
       COALESCE(u.name, au.raw_user_meta_data->>'full_name', split_part(au.email,'@',1)) AS name,
       COALESCE(u.role,'learner') AS role, COALESCE(u.status,'active') AS status,
       COALESCE(u.onboarding_required,false) AS ob_required, u.onboarding_started_at AS ob_started, u.onboarding_due_at AS ob_due, u.onboarding_completed_at AS ob_done,
@@ -24364,7 +24551,7 @@ async function userList(db) {
          UNION ALL SELECT max(created_at) FROM quiz_attempts a WHERE a.user_id=au.id) s) AS last_activity
     FROM auth.users au LEFT JOIN users u ON u.id=au.id ORDER BY lower(COALESCE(u.name, au.email))`).all();
   const teams = await teamsByUser(db);
-  return rows.results.map((r) => ({
+  return rows2.results.map((r) => ({
     id: r.id,
     name: r.name,
     email: r.email,
@@ -24392,8 +24579,8 @@ async function catalogFor(db, userId) {
   return row?.role === "admin" ? full2 : scopeCatalog(full2, await teamIdsOf(db, userId));
 }
 async function publishedCatalogLite(db) {
-  const rows = await sql(db, "SELECT kind,id,published FROM content_items WHERE published IS NOT NULL ORDER BY sort_order, created_at, id").all();
-  return rows.results.map((r) => ({ kind: r.kind, id: r.id, ...parseJson4(r.published) }));
+  const rows2 = await sql(db, "SELECT kind,id,published FROM content_items WHERE published IS NOT NULL ORDER BY sort_order, created_at, id").all();
+  return rows2.results.map((r) => ({ kind: r.kind, id: r.id, ...parseJson4(r.published) }));
 }
 async function adminApi(request, { db, user, origin, config: config2, admin }) {
   try {
@@ -24402,11 +24589,21 @@ async function adminApi(request, { db, user, origin, config: config2, admin }) {
     const ctx = { supabaseUrl: config2.supabaseUrl };
     let m;
     if (path === "/api/admin/content" && method === "GET") {
-      const rows = await sql(db, `SELECT ${CONTENT_COLUMNS} FROM content_items c LEFT JOIN users u ON u.id=c.updated_by ORDER BY c.kind, c.sort_order, c.created_at, c.id`).all();
-      return json({ items: rows.results.map(summary) });
+      const rows2 = await sql(db, `SELECT ${CONTENT_COLUMNS} FROM content_items c LEFT JOIN users u ON u.id=c.updated_by ORDER BY c.kind, c.sort_order, c.created_at, c.id`).all();
+      return json({ items: rows2.results.map(summary) });
     }
     if ((m = path.match(/^\/api\/admin\/content\/(course|quiz|article|sop)\/([a-z0-9-]+)$/)) && method === "GET") {
       return json({ item: full(await getItem(db, m[1], m[2])) });
+    }
+    if ((m = path.match(/^\/api\/admin\/preview\/course\/([a-z0-9-]+)$/)) && method === "GET") {
+      const row = await getItem(db, "course", m[1]);
+      const linked = (await sql(db, "SELECT id,draft FROM content_items WHERE kind='quiz' AND draft->>'course'=? ORDER BY sort_order, created_at, id", m[1]).all()).results;
+      const view = safeCatalog({
+        courses: [{ ...courseView(normalize("course", parseJson4(row.draft), ctx)), id: m[1] }],
+        quizzes: linked.map((q) => ({ ...normalize("quiz", parseJson4(q.draft), ctx), id: q.id })).filter((q) => q.questions.length),
+        articles: []
+      });
+      return json({ status: status(row), course: view.courses[0], quizzes: view.quizzes });
     }
     if ((m = path.match(/^\/api\/admin\/content\/(course|quiz|article|sop)$/)) && method === "POST") {
       const kind = m[1], body = await bodyJSON(request, 512 * 1024);
@@ -24567,11 +24764,11 @@ async function adminApi(request, { db, user, origin, config: config2, admin }) {
         conds.push("created_at <= ?");
         args.push(period.to.toISOString());
       }
-      const rows = await sql(db, `SELECT user_id,quiz_id,score,status,created_at FROM quiz_attempts ${conds.length ? "WHERE " + conds.join(" AND ") : ""} ORDER BY created_at, attempt_id`, ...args).all();
-      const cells = {};
-      for (const r of rows.results) {
+      const rows2 = await sql(db, `SELECT user_id,quiz_id,score,status,created_at FROM quiz_attempts ${conds.length ? "WHERE " + conds.join(" AND ") : ""} ORDER BY created_at, attempt_id`, ...args).all();
+      const cells2 = {};
+      for (const r of rows2.results) {
         if (!ids.has(r.quiz_id)) continue;
-        const u = cells[r.user_id] ||= {}, c = u[r.quiz_id] ||= { best: null, last: null, attempts: 0, pending: 0, lastAt: null };
+        const u = cells2[r.user_id] ||= {}, c = u[r.quiz_id] ||= { best: null, last: null, attempts: 0, pending: 0, lastAt: null };
         c.attempts++;
         c.lastAt = iso5(r.created_at);
         if (r.status === "pending") {
@@ -24583,7 +24780,7 @@ async function adminApi(request, { db, user, origin, config: config2, admin }) {
       }
       const users = (await userList(db)).map(({ id, name, email, role, status: status2, teams }) => ({ id, name, email, role, status: status2, teams }));
       const full2 = await loadCatalog(db);
-      return json({ quizzes: catalog.map((q) => ({ id: q.id, title: q.title, category: q.category, questions: q.questions.length, teams: audienceOf(q, "quiz", full2) })), users, cells, period: { from: period.fromDay, to: period.toDay }, generatedAt: (/* @__PURE__ */ new Date()).toISOString() });
+      return json({ quizzes: catalog.map((q) => ({ id: q.id, title: q.title, category: q.category, questions: q.questions.length, teams: audienceOf(q, "quiz", full2) })), users, cells: cells2, period: { from: period.fromDay, to: period.toDay }, generatedAt: (/* @__PURE__ */ new Date()).toISOString() });
     }
     if (path === "/api/admin/report" && method === "GET") {
       const team = url.searchParams.get("team") || "";
@@ -24596,7 +24793,7 @@ async function adminApi(request, { db, user, origin, config: config2, admin }) {
         allUsers = allUsers.filter((u) => u.teams.includes(team));
         members = new Set(allUsers.map((u) => u.id));
       }
-      const only = (rows) => members ? { results: rows.results.filter((x) => members.has(x.user_id)) } : rows;
+      const only = (rows2) => members ? { results: rows2.results.filter((x) => members.has(x.user_id)) } : rows2;
       const [p, e, a] = (await Promise.all([
         sql(db, "SELECT user_id,course_id,lesson_id FROM lesson_progress").all(),
         sql(db, "SELECT user_id,course_id FROM enrollments").all(),
@@ -24612,8 +24809,8 @@ async function adminApi(request, { db, user, origin, config: config2, admin }) {
         return { id: c.id, title: c.title, lessons: c.lessons.length, enrolled: enrolled.size, completed, avgProgress: avg };
       });
       const quizzes = catalog.filter((q) => q.kind === "quiz").map((q) => {
-        const rows = a.results.filter((x) => x.quiz_id === q.id);
-        return { id: q.id, title: q.title, takers: rows.length, passed: rows.filter((x) => Number(x.best) >= 80).length, avgBest: rows.length ? Math.round(rows.reduce((s, x) => s + Number(x.best), 0) / rows.length) : null, attempts: rows.reduce((s, x) => s + Number(x.attempts), 0) };
+        const rows2 = a.results.filter((x) => x.quiz_id === q.id);
+        return { id: q.id, title: q.title, takers: rows2.length, passed: rows2.filter((x) => Number(x.best) >= 80).length, avgBest: rows2.length ? Math.round(rows2.reduce((s, x) => s + Number(x.best), 0) / rows2.length) : null, attempts: rows2.reduce((s, x) => s + Number(x.attempts), 0) };
       });
       return json({ courses, quizzes, users: allUsers, team: team || null, generatedAt: (/* @__PURE__ */ new Date()).toISOString() });
     }
@@ -24624,12 +24821,12 @@ async function adminApi(request, { db, user, origin, config: config2, admin }) {
     }
     if (path === "/api/admin/grading" && method === "GET") {
       const graded = url.searchParams.get("status") === "graded";
-      const rows = await sql(db, `SELECT a.user_id,a.attempt_id,a.quiz_id,a.created_at,a.graded_at,a.score,a.status,u.name,u.email,g.name AS grader,${QUIZ_TITLE} AS quiz_title
+      const rows2 = await sql(db, `SELECT a.user_id,a.attempt_id,a.quiz_id,a.created_at,a.graded_at,a.score,a.status,u.name,u.email,g.name AS grader,${QUIZ_TITLE} AS quiz_title
         FROM quiz_attempts a JOIN users u ON u.id=a.user_id LEFT JOIN users g ON g.id=a.graded_by LEFT JOIN content_items ci ON ci.kind='quiz' AND ci.id=a.quiz_id
         WHERE ${graded ? `a.status='graded' AND a.review LIKE '%"type":"essay"%'` : "a.status='pending'"}
         ORDER BY ${graded ? "a.graded_at DESC NULLS LAST" : "a.created_at ASC"} LIMIT 200`).all();
       const tm = await teamsByUser(db);
-      return json({ items: rows.results.map((r) => ({ teams: tm[r.user_id] || [], userId: r.user_id, attemptId: r.attempt_id, quizId: r.quiz_id, quizTitle: r.quiz_title, name: r.name, email: r.email, createdAt: iso5(r.created_at), gradedAt: iso5(r.graded_at), score: r.score, status: r.status, grader: r.grader })) });
+      return json({ items: rows2.results.map((r) => ({ teams: tm[r.user_id] || [], userId: r.user_id, attemptId: r.attempt_id, quizId: r.quiz_id, quizTitle: r.quiz_title, name: r.name, email: r.email, createdAt: iso5(r.created_at), gradedAt: iso5(r.graded_at), score: r.score, status: r.status, grader: r.grader })) });
     }
     if (m = path.match(/^\/api\/admin\/grading\/([0-9a-f-]{36})\/([0-9a-f-]{36})$/)) {
       const [, uid2, aid] = m;
@@ -24674,8 +24871,8 @@ async function adminApi(request, { db, user, origin, config: config2, admin }) {
     if (path === "/api/admin/export/courses" && method === "GET") return json({ courses: await exportCourses(db) });
     if (path === "/api/admin/import/courses" && method === "POST") return json(await importCourses(db, await bodyJSON(request, 8 * 1024 * 1024), { ctx, userId: user.id }));
     if (path === "/api/admin/export/quizzes" && method === "GET") {
-      const rows = await sql(db, "SELECT id,draft,published_at FROM content_items WHERE kind='quiz' ORDER BY sort_order, created_at, id").all();
-      return json({ quizzes: rows.results.map((r) => ({ id: r.id, published: Boolean(r.published_at), ...parseJson4(r.draft) })) });
+      const rows2 = await sql(db, "SELECT id,draft,published_at FROM content_items WHERE kind='quiz' ORDER BY sort_order, created_at, id").all();
+      return json({ quizzes: rows2.results.map((r) => ({ id: r.id, published: Boolean(r.published_at), ...parseJson4(r.draft) })) });
     }
     if (path === "/api/admin/import/quizzes" && method === "POST") {
       const body = await bodyJSON(request, 4 * 1024 * 1024);
@@ -24874,7 +25071,7 @@ async function resolveUser(db, verified) {
   }
   return { id: verified.id, name: row.name, email: row.email, role: row.role, status: row.status };
 }
-var VERSION = "4.3.0";
+var VERSION = "4.4.0";
 function createHandler({ getDb, verifyToken, config: config2, admin }) {
   return async function handle2(request) {
     let response;

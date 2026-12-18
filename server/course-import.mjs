@@ -1,9 +1,11 @@
 // Impor / ekspor course lewat Excel/CSV (satu baris = satu modul).
 // Modul lama dikenali lewat modul_id sehingga progres peserta tetap tersimpan.
 // Isi yang tidak diubah di file (dibandingkan dengan teks hasil ekspor) dipertahankan apa adanya,
-// termasuk format, gambar, dan video yang diatur lewat editor.
+// termasuk format, gambar, dan video yang diatur lewat editor. Pengecualian: isi yang masih teks polos
+// dirapikan bila mengandung tanda format (judul, daftar, subjudul; lihat import-text.mjs).
 import {sql, fail} from './http.mjs';
 import {normalize, forPublish, slugify, LEVELS, videoLink, youtubeId, driveVideoId} from './content.mjs';
+import {textToSections, sectionsToText, hasStructure} from './import-text.mjs';
 
 const parse = v => typeof v === 'string' ? JSON.parse(v) : v;
 const blank = v => v === undefined || v === null || String(v).trim() === '';
@@ -19,11 +21,18 @@ export function htmlToText(html = '') {
     .split('\n').map(l => l.replace(/[ \t]+/g, ' ').trim()).join('\n')
     .replace(/\n{3,}/g, '\n\n').trim();
 }
-// Teks modul seperti yang ditulis ke kolom "isi" saat ekspor.
+// Format ekspor sebelum v4.4 (tanpa tanda format). Tetap dikenali agar file ekspor lama yang tidak diubah tidak menimpa isi dari editor.
 export function sectionsText(sections = []) {
   return sections.map(s => [s.heading, htmlToText(s.html)].filter(Boolean).join('\n\n')).filter(Boolean).join('\n\n');
 }
-const same = (a, b) => String(a || '').replace(/\s+/g, ' ').trim() === String(b || '').replace(/\s+/g, ' ').trim();
+// Baris baru ikut dibandingkan: memecah paragraf di Excel adalah perubahan isi.
+const canon = t => String(t || '').replace(/\r\n?/g, '\n').replace(/[\u00a0\t]/g, ' ').split('\n').map(l => l.trimEnd().replace(/(\S) {2,}/g, '$1 ')).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+const same = (a, b) => canon(a) === canon(b);
+// Hasil impor polos: satu bagian berisi paragraf saja, jadi aman dirapikan ulang tanpa kehilangan apa pun.
+const isPlain = sections => sections.length === 1 && !sections[0].heading && !sections[0].image && !/<(?!\/?(p|br)\s*\/?>)/i.test(sections[0].html || '');
+// Isi diubah di file → apakah ada format dari editor yang tidak bisa ditulis di Excel, atau tandanya hilang dari teks?
+const losesFormat = (sections, exported, text) => sections.some((s, i) => s.image || (i && s.video) || /<(img|table|iframe|em|u|s|a|hr|span)\b|\s(style|data-indent)=/i.test(s.html || ''))
+  || (exported.includes('**') && !text.includes('**')) || (/^■ /m.test(exported) && !/^\s*(■|# )/m.test(text));
 const firstVideo = sections => videoLink(sections.find(s => s.video)?.video);
 // Video dianggap sama bila menunjuk video yang sama (format link boleh berbeda).
 const sameVideo = (a, b) => {const key = v => {const y = youtubeId(v); if (y) return 'yt:' + y; const d = driveVideoId(v); return d ? 'dr:' + d : String(v || '').trim();}; return key(a) === key(b);};
@@ -35,7 +44,7 @@ export async function exportCourses(db) {
     const d = parse(r.draft);
     return {
       id: r.id, published: Boolean(r.published_at), title: d.title, category: d.category, description: d.description, level: d.level, teams: d.teams || [],
-      lessons: (d.lessons || []).map(l => ({id: l.id, title: l.title, duration: l.duration, intro: l.intro, body: sectionsText(l.sections), video: firstVideo(l.sections || []), docs: docLinks(l.docs)}))
+      lessons: (d.lessons || []).map(l => ({id: l.id, title: l.title, duration: l.duration, intro: l.intro, body: sectionsToText(l.sections), video: firstVideo(l.sections || []), docs: docLinks(l.docs)}))
     };
   });
 }
@@ -76,7 +85,7 @@ export async function importCourses(db, body, {ctx, userId}) {
       }
     }
     if (!Array.isArray(c.lessons) || !c.lessons.length) {errors.push({row: c.row, message: `${where}: course "${draftIn.title}" tidak punya modul.`}); continue;}
-    const old = new Map((base.lessons || []).map(l => [l.id, l])), used = new Set(), replaced = [];
+    const old = new Map((base.lessons || []).map(l => [l.id, l])), used = new Set(), replaced = [], tidied = [], changes = [];
     draftIn.lessons = [];
     for (const l of c.lessons) {
       const at = `Baris ${l.row ?? '?'}`;
@@ -100,12 +109,20 @@ export async function importCourses(db, body, {ctx, userId}) {
       const video = blank(l.video) ? '' : String(l.video).trim();
       const links = (Array.isArray(l.docs) ? l.docs : String(l.docs ?? '').split(/\n|\s+(?=https?:)/)).map(s => String(s).trim()).filter(Boolean);
       // Isi & video sama dengan versi editor → pertahankan bagian aslinya (format, gambar, video tetap utuh).
-      let sections;
-      if (prev && same(text, sectionsText(prev.sections || [])) && sameVideo(video, firstVideo(prev.sections || []))) sections = prev.sections || [];
-      else {
-        if (prev && (prev.sections || []).some(s => s.image || /<(img|table|iframe|ul|ol|strong|em|h\d)/i.test(s.html || ''))) replaced.push(title);
-        sections = text || video ? [{heading: '', body: text, videoUrl: video}] : [];
+      const before = prev?.sections || [], exported = sectionsToText(before), parsed = textToSections(text);
+      const videoKept = Boolean(prev) && sameVideo(video, firstVideo(before));
+      const unchanged = videoKept && (same(text, exported) || same(text, sectionsText(before)));
+      let sections = before, change = 'kept';
+      if (!unchanged || (isPlain(before) && hasStructure(parsed))) {
+        change = !prev ? 'new' : unchanged ? 'tidied' : 'changed';
+        if (unchanged) tidied.push(title); else if (prev && losesFormat(before, exported, text)) replaced.push(title);
+        sections = parsed;
+        if (video) { // tampil di atas isi, jadi tidak boleh berada di bawah judul bagian pertama
+          const v = videoKept ? {video: before.find(s => s.video).video} : {videoUrl: video};
+          if (sections[0] && !sections[0].heading) sections[0] = {...sections[0], ...v}; else sections.unshift({heading: '', html: '', ...v});
+        }
       }
+      changes.push(change);
       const prevDocs = prev?.docs || [];
       const docs = links.map(u => prevDocs.find(d => d.url === u) || {title: '', url: u});
       if (prev) for (const d of prevDocs) if (d.ref) docs.push(d); // link artikel/course LMS tidak ada di file, tetap disimpan
@@ -116,8 +133,10 @@ export async function importCourses(db, body, {ctx, userId}) {
     try {draft = normalize('course', draftIn, ctx);} catch (e) {errors.push({row: c.row, message: `${where}: ${e.message}`}); continue;}
     let warning = '';
     try {forPublish('course', structuredClone(draft));} catch (e) {warning = e.message;}
-    items.push({id: existing?.id || null, title: draft.title, action: existing ? 'update' : 'create', modules: draft.lessons.length,
-      newModules: draft.lessons.filter(l => !old.has(l.id)).length, removed, replaced, published: Boolean(existing?.published_at), teams: draft.teams, warning});
+    items.push({id: existing?.id || null, title: draft.title, category: draft.category, action: existing ? 'update' : 'create', modules: draft.lessons.length,
+      newModules: draft.lessons.filter(l => !old.has(l.id)).length, removed, replaced, tidied, published: Boolean(existing?.published_at), teams: draft.teams, warning,
+      // Untuk pratinjau tampilan sebelum disimpan (HTML sudah disaring oleh normalize).
+      lessons: draft.lessons.map(({title, duration, intro, sections, docs}, i) => ({title, duration, intro, sections, docs, change: changes[i]}))});
     plans.push({existing, draft});
   }
   const summary = {create: items.filter(i => i.action === 'create').length, update: items.filter(i => i.action === 'update').length, modules: items.reduce((s, i) => s + i.modules, 0), removed: items.reduce((s, i) => s + i.removed.length, 0)};
@@ -131,5 +150,5 @@ export async function importCourses(db, body, {ctx, userId}) {
       await sql(db, "INSERT INTO content_items(kind,id,draft,sort_order,updated_by) VALUES('course',?,?::jsonb,?,?)", id, JSON.stringify(draft), Number(order.n), userId).run();
     }
   }
-  return {dryRun: false, ok: true, errors: [], items, summary};
+  return {dryRun: false, ok: true, errors: [], items: items.map(({lessons, ...i}) => i), summary};
 }

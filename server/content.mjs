@@ -206,6 +206,9 @@ export function normalize(kind, d, ctx) {
 // Baris dokumen yang dibiarkan kosong tidak ikut tayang.
 const filled = list => (list || []).filter(x => x.url || x.ref);
 
+// Bentuk course yang dilihat peserta (dipakai saat publish dan saat pratinjau draft).
+export const courseView = d => ({...d, lessons: d.lessons.map(l => ({...l, docs: filled(l.docs)})), label: d.category.toUpperCase(), minutes: d.lessons.reduce((n, l) => n + l.duration, 0)});
+
 export function forPublish(kind, d) {
   const need = (cond, msg) => {if (!cond) bad(msg);};
   need(d.title, 'Judul wajib diisi sebelum publish.');
@@ -224,8 +227,7 @@ export function forPublish(kind, d) {
       need(l.intro || l.sections.length, `Modul ${i + 1}: isi pengantar atau minimal 1 bagian.`);
       l.sections.forEach((s, j) => need(s.heading || hasRichContent(s.html) || s.image || s.video, `Modul ${i + 1}, bagian ${j + 1} masih kosong.`));
     });
-    const lessons = d.lessons.map(l => ({...l, docs: filled(l.docs)}));
-    return {...d, lessons, label: d.category.toUpperCase(), minutes: d.lessons.reduce((n, l) => n + l.duration, 0)};
+    return courseView(d);
   }
   if (kind === 'quiz') {
     need(d.questions.length, 'Quiz butuh minimal 1 pertanyaan sebelum publish.');

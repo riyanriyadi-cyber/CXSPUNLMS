@@ -104,7 +104,8 @@ Onboarding (peserta): `state.onboarding = {required, status, active, startedAt, 
 | GET | /api/admin/report?team=<id> | laporan hanya untuk anggota & materi tim itu |
 
 | GET | /api/admin/export/courses | Semua course (draft) dengan modul: `{id, title, category, description, level, teams, lessons: [{id, title, duration, intro, body (teks), video, docs: [url]}]}` |
-| POST | /api/admin/import/courses | `{dryRun, courses: [{row, id?, title, category, description, level, teams ("Concierge, Visa Ops" / "Semua tim"), lessons: [{row, id?, title, duration, intro, body, video, docs}]}]}` → `{ok, errors, items: [{id, title, action, modules, newModules, removed, replaced, published, teams, warning}], summary}`; maks. 50 course, body 8 MiB |
+| GET | /api/admin/preview/course/:id | Draft course dalam bentuk yang dilihat peserta + quiz yang ditautkan (termasuk draft, tanpa kunci jawaban) → `{status, course, quizzes}`. Dipakai `/?preview=ID#course/ID`; hanya membaca |
+| POST | /api/admin/import/courses | `{dryRun, courses: [{row, id?, title, category, description, level, teams ("Concierge, Visa Ops" / "Semua tim"), lessons: [{row, id?, title, duration, intro, body, video, docs}]}]}` → `{ok, errors, items: [{id, title, category, action, modules, newModules, removed, replaced, tidied, published, teams, warning, lessons?}], summary}`; `lessons` (isi modul + `change`: new/kept/tidied/changed) hanya dikirim saat pratinjau; maks. 50 course, body 8 MiB |
 
 SOP: jenis konten `sop` di semua endpoint `/api/admin/content/...`; draft `{title, category, description?, active, teams, docs, sections}`; publish butuh minimal 1 dokumen atau 1 bagian. `/api/catalog` mengembalikan `sops` (disaring per tim, tidak terkunci onboarding).
 

@@ -153,6 +153,8 @@
   });
   window.addEventListener('beforeunload', e => {if (editor?.dirty) {e.preventDefault(); e.returnValue = '';}});
 
+  // Aplikasi peserta dengan isi draft (mode pratinjau di app.js).
+  const previewUrl = id => `/?preview=${encodeURIComponent(id)}#course/${encodeURIComponent(id)}`;
   // ---------- daftar materi ----------
   async function renderList(kind) {
     items = (await api.get('/api/admin/content')).items;
@@ -168,6 +170,7 @@
         <td>${badge(STATUS[it.status])}${it.kind === 'sop' && it.active === false ? ' ' + badge(['Tidak berlaku', 'st-late']) : ''}</td>
         <td><span class="when">${fmtDate(it.updatedAt)}</span>${it.updatedBy ? `<small>oleh ${esc(it.updatedBy)}</small>` : ''}</td>
         <td class="col-actions"><a class="btn btn-outline" href="#edit/${kind}/${esc(it.id)}">Edit</a>
+          ${kind === 'course' && it.status !== 'published' ? `<a class="btn btn-outline" href="${esc(previewUrl(it.id))}" target="_blank" rel="noopener" title="Lihat draft ini seperti yang dilihat peserta">Pratinjau</a>` : ''}
           ${it.status !== 'published' ? `<button class="btn btn-subtle" data-act="publish-item" data-kind="${kind}" data-id="${esc(it.id)}">Publish</button>` : ''}
           ${it.status !== 'draft' ? `<button class="btn btn-outline" data-act="unpublish-item" data-kind="${kind}" data-id="${esc(it.id)}">Sembunyikan</button>` : `<button class="btn btn-outline btn-danger-text" data-act="delete-item" data-kind="${kind}" data-id="${esc(it.id)}">Hapus</button>`}</td>
       </tr>`).join('')}</tbody></table></div>` : `<div class="empty-state"><h3>Belum ada ${K.label.toLowerCase()}.</h3><p>Buat ${K.label.toLowerCase()} pertama, simpan sebagai draft, lalu publish saat siap.</p></div>`}
@@ -301,6 +304,7 @@
       <form class="admin-form" onsubmit="return false">${body}</form>
       <div class="ed-bar"><span id="ed-state"></span><div class="ed-bar-actions">
         ${status !== 'draft' ? `<button class="btn btn-outline" data-act="unpublish">Sembunyikan dari peserta</button>` : ''}
+        ${kind === 'course' ? '<button class="btn btn-outline" data-act="preview-course">Pratinjau sebagai peserta</button>' : ''}
         <button class="btn btn-outline" data-act="save" id="btn-save">Simpan draft</button>
         <button class="btn btn-orange" data-act="publish" id="btn-publish">${status === 'draft' ? 'Publish' : 'Publish perubahan'}</button></div></div>
     </div>`;
@@ -366,6 +370,12 @@
       return `<li class="doc-card"><span class="doc-icon" style="--doc:#4c6b5a">↗</span><div class="doc-main"><a class="doc-title" href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.title || DOC_LABEL[k])}</a><small>${DOC_LABEL[k]}</small></div></li>`;
     }).join('');
     return rows ? `<section class="docs-block"><h3>Dokumen terkait</h3><ul class="doc-list">${rows}</ul></section>` : '';
+  }
+  // Tampilan modul seperti yang dilihat peserta. `nav` = atribut tombol daftar modul (editor atau pratinjau impor).
+  function lessonPreview(d, i, nav, note) {
+    const l = d.lessons[i];
+    const outline = `<aside class="learn-outline"><div class="outline-head"><span class="back-link">Pratinjau draft</span><h2>${esc(d.title || 'Course tanpa judul')}</h2></div><ol class="outline-list">${d.lessons.map((x, j) => `<li><button type="button" class="outline-item ${j === i ? 'current' : ''}" ${nav} data-i="${j}"><span class="outline-dot">${j + 1}</span><span>${esc(x.title || 'Modul tanpa judul')}<small>${Number(x.duration) || 0} menit</small></span></button></li>`).join('')}</ol></aside>`;
+    return `<div class="preview-stage"><div class="learn-layout">${outline}<article class="learn-main lesson-content"><div class="modal-kicker">${esc(d.category)} · Modul ${i + 1} dari ${d.lessons.length} · ${Number(l.duration) || 0} menit</div><h1 class="learn-title">${esc(l.title || 'Modul tanpa judul')}</h1>${l.intro ? `<p class="lead">${esc(l.intro)}</p>` : ''}${previewSections(l.sections) + previewDocs(l.docs)}<div class="lesson-actions"><span class="sample-note">${note}</span></div></article></div></div>`;
   }
   function previewSections(sections) {
     return (sections || []).map(s => {
@@ -894,23 +904,32 @@
     ['modul_id', 'PENTING untuk course yang sudah ada: biarkan kode dari file ekspor agar progres peserta di modul itu tetap tersimpan. Kosongkan untuk modul baru. Modul yang tidak ada di file akan dihapus dari course (pratinjau akan memperingatkan).'],
     ['judul_modul, durasi_menit', 'Judul wajib. Durasi angka bulat menit (default 5).'],
     ['pengantar', 'Kalimat pembuka modul (opsional).'],
-    ['isi', 'Teks modul. Tekan Alt+Enter (Mac: Option+Enter) di Excel untuk baris baru; baris kosong = paragraf baru. Format tebal, tabel, dan gambar diatur di editor setelah impor. Jika isi tidak diubah dari file ekspor, format dari editor tetap utuh.'],
+    ['isi', 'Teks modul. Tekan Alt+Enter (Mac: Option+Enter) di Excel untuk baris baru; baris kosong = paragraf baru. Pakai tanda di sheet "Contoh format" untuk judul bagian, daftar, teks tebal, dan sorotan. Tebal/warna bawaan Excel tidak terbaca. Tabel dan gambar diatur di editor setelah impor. Jika isi tidak diubah dari file ekspor, format dari editor tetap utuh.'],
     ['link_video', 'Link YouTube atau link file video Google Drive (opsional), tampil di atas isi. Contoh: https://www.youtube.com/watch?v=xxxxxxxxxxx atau https://drive.google.com/file/d/…/view. Video Drive: atur sharing "Siapa saja yang memiliki link".'],
     ['link_dokumen', 'Link Google Slides / Docs / Sheets / Drive / PDF (opsional), contoh: https://docs.google.com/presentation/d/…/edit. Lebih dari satu: satu link per baris di sel yang sama. Atur sharing Drive ke "Siapa saja yang memiliki link".'],
     ['Catatan', 'Hasil impor disimpan sebagai DRAFT. Periksa lalu klik Publish. Course yang sudah tayang tetap tampil versi lama sampai di-publish ulang. Quiz dibuat lewat impor quiz dengan mengisi course_id.']];
+  const CFORMAT = [['Ditulis di kolom "isi"', 'Hasil di LMS'],
+    ['■ Tujuan pembelajaran', 'Judul bagian baru. Boleh juga memakai # Tujuan pembelajaran'],
+    ['TANTANGAN', 'Subjudul tebal: satu baris pendek yang seluruhnya HURUF BESAR. Boleh juga memakai ## Tantangan'],
+    ['• Balas dalam 15 menit\n• Sebut nama tamu\n  • Cek ejaannya', 'Daftar poin. Beri 2 spasi di depan untuk sub-poin. Tanda - juga bisa, tetapi jangan di awal sel karena Excel menganggapnya rumus.'],
+    ['1. Cek grup WhatsApp\n2. Perbarui status', 'Daftar bernomor.'],
+    ['Kirim **sebelum jam 17.00** WIB', 'Teks di antara ** menjadi tebal.'],
+    ['> Tamu harus tahu langkah berikutnya.', 'Kotak sorotan, misalnya untuk poin pokok atau catatan penting.'],
+    ['Paragraf pertama.\n\nParagraf kedua.', 'Baris kosong memisahkan paragraf.']];
+  const formatSheet = () => ({name: 'Contoh format', rows: CFORMAT, widths: [46, 90]});
   const teamSheet = () => ({name: 'Daftar tim', rows: [['Nama tim (isi di kolom "tim")'], ...(teamList || []).map(t => [t.name])], widths: [40]});
   async function courseTemplate() {
     const X = await loadXlsx();
     const sample = [
-      ['', 'Contoh: Dasar Layanan Concierge', 'Concierge', 'Panduan awal melayani tamu VIP.', 'Fundamental', '', '', 'Mengenal layanan VIP', 10, 'Apa saja yang didapat tamu VIP.', 'Layanan VIP mencakup pendampingan dari awal sampai visa terbit.\n\nSetiap tamu punya satu Concierge sebagai kontak utama.', '', ''],
-      ['', '', '', '', '', '', '', 'Alur kerja harian', 7, '', 'Langkah 1: cek grup WhatsApp tamu.\nLangkah 2: perbarui status di dashboard.', '', '']];
-    await X.write([{name: 'Course', rows: [CCOLS, ...sample], widths: CWIDTHS}, {name: 'Petunjuk', rows: CHELP, widths: [26, 120]}, teamSheet(), courseSheet()], 'template-impor-course.xlsx');
+      ['', 'Contoh: Dasar Layanan Concierge', 'Concierge', 'Panduan awal melayani tamu VIP.', 'Fundamental', '', '', 'Mengenal layanan VIP', 10, 'Apa saja yang didapat tamu VIP.', 'Layanan VIP mencakup pendampingan dari awal sampai visa terbit.\n\n■ Yang didapat tamu\n• **Satu Concierge** sebagai kontak utama\n• Pembaruan status secara berkala\n• Bantuan menyiapkan dokumen\n\n> Tamu selalu tahu langkah berikutnya.', '', ''],
+      ['', '', '', '', '', '', '', 'Alur kerja harian', 7, '', '■ Setiap pagi\n1. Cek grup WhatsApp tamu.\n2. Perbarui status di dashboard.\n\n■ Sebelum pulang\nPastikan tidak ada pertanyaan tamu yang belum dijawab.', '', '']];
+    await X.write([{name: 'Course', rows: [CCOLS, ...sample], widths: CWIDTHS}, {name: 'Petunjuk', rows: CHELP, widths: [26, 120]}, formatSheet(), teamSheet(), courseSheet()], 'template-impor-course.xlsx');
   }
   async function courseExport() {
     const [{courses: list}, X] = await Promise.all([api.get('/api/admin/export/courses'), loadXlsx()]);
     if (!list.length) return toast('Belum ada course untuk diekspor.', true);
     const rows = list.flatMap(c => (c.lessons.length ? c.lessons : [{}]).map((l, j) => [c.id, j ? '' : c.title, j ? '' : c.category, j ? '' : c.description, j ? '' : c.level, j ? '' : (c.teams || []).map(teamName).join(', '), l.id || '', l.title || '', l.duration ?? '', l.intro || '', l.body || '', l.video || '', (l.docs || []).join('\n')]));
-    await X.write([{name: 'Course', rows: [CCOLS, ...rows], widths: CWIDTHS}, {name: 'Petunjuk', rows: CHELP, widths: [26, 120]}, teamSheet(), courseSheet()], `course-learning-hub-${new Date().toISOString().slice(0, 10)}.xlsx`);
+    await X.write([{name: 'Course', rows: [CCOLS, ...rows], widths: CWIDTHS}, {name: 'Petunjuk', rows: CHELP, widths: [26, 120]}, formatSheet(), teamSheet(), courseSheet()], `course-learning-hub-${new Date().toISOString().slice(0, 10)}.xlsx`);
     toast(`${list.length} course diekspor (termasuk draft). Simpan file ini untuk mengedit massal; jangan ubah kolom course_id & modul_id.`);
   }
   const CALIAS = {id: 'course_id', course: 'course_id', judul: 'judul_course', title: 'judul_course', category: 'kategori', description: 'deskripsi', team: 'tim', teams: 'tim', module_id: 'modul_id', lesson_id: 'modul_id', modul: 'judul_modul', module: 'judul_modul', judul_module: 'judul_modul', durasi: 'durasi_menit', menit: 'durasi_menit', duration: 'durasi_menit', intro: 'pengantar', konten: 'isi', body: 'isi', content: 'isi', video: 'link_video', youtube: 'link_video', dokumen: 'link_dokumen', slide: 'link_dokumen', docs: 'link_dokumen'};
@@ -948,14 +967,21 @@
     });
     input.click();
   }
+  // Tampilan satu modul hasil impor, sebelum disimpan.
+  function showImportedLesson(c, i) {
+    const it = importing.result.items[c];
+    showModal('Pratinjau impor — tampilan peserta', `<div class="import-back"><button type="button" class="btn btn-outline" data-act="import-back">← Kembali ke ringkasan impor</button><span>Belum disimpan. Kalau ada yang kurang rapi, perbaiki di Excel lalu impor ulang.</span></div>${lessonPreview(it, i, `data-act="import-lesson" data-c="${c}"`, 'Pratinjau impor — belum disimpan.')}`, 'full');
+  }
   function showCourseImportPreview(r) {
+    importing.result = r;
     const s = r.summary;
     showModal('Pratinjau impor course', `<p class="import-file">${esc(importing.name)}</p>
       ${r.errors.length ? `<div class="import-errors"><strong>${r.errors.length} masalah harus diperbaiki di file, lalu impor ulang:</strong><ul>${r.errors.slice(0, 50).map(e => `<li>${esc(e.message)}</li>`).join('')}${r.errors.length > 50 ? `<li>… dan ${r.errors.length - 50} lainnya</li>` : ''}</ul></div>` : `<p class="import-ok">✓ File valid: ${s.create} course baru, ${s.update} course diperbarui, ${s.modules} modul.</p>`}
       ${!r.errors.length && s.removed ? `<div class="import-errors"><strong>Perhatian: ${s.removed} modul akan dihapus</strong> karena tidak ada di file. Progres peserta di modul tersebut ikut hilang. Batalkan bila tidak disengaja (pastikan kolom modul_id dari file ekspor tidak terhapus).</div>` : ''}
-      ${!r.errors.length && r.items.length ? `<div class="table-wrap"><table class="admin-table"><thead><tr><th>Course</th><th>Aksi</th><th>Modul</th><th>Catatan</th></tr></thead><tbody>${r.items.map(i => `<tr><td><span class="row-title">${esc(i.title)}</span>${i.id ? `<small>${esc(i.id)}</small>` : ''}<div class="team-chips">${teamChips(i.teams, '')}</div></td><td>${i.action === 'create' ? '<span class="st st-draft">Baru</span>' : '<span class="st st-changed">Perbarui</span>'}</td><td>${i.modules}${i.newModules && i.action === 'update' ? ` <small>(${i.newModules} baru)</small>` : ''}</td><td>${[
+      ${!r.errors.length && r.items.length ? `<div class="table-wrap"><table class="admin-table"><thead><tr><th>Course</th><th>Aksi</th><th>Modul</th><th>Catatan</th></tr></thead><tbody>${r.items.map((i, c) => `<tr><td><span class="row-title">${esc(i.title)}</span>${i.id ? `<small>${esc(i.id)}</small>` : ''}<div class="team-chips">${teamChips(i.teams, '')}</div></td><td>${i.action === 'create' ? '<span class="st st-draft">Baru</span>' : '<span class="st st-changed">Perbarui</span>'}</td><td>${i.modules}${i.newModules && i.action === 'update' ? ` <small>(${i.newModules} baru)</small>` : ''}${i.lessons?.length ? `<button type="button" class="mini-link" data-act="import-lesson" data-c="${c}" data-i="0">Lihat tampilan</button>` : ''}</td><td>${[
         i.removed.length ? `<span class="hint-bad">Dihapus: ${i.removed.map(esc).join(', ')}</span>` : '',
-        i.replaced.length ? `Isi diganti teks biasa (format/gambar dari editor hilang): ${i.replaced.map(esc).join(', ')}` : '',
+        i.tidied?.length ? `Dirapikan otomatis (isi tetap sama): ${i.tidied.map(esc).join(', ')}` : '',
+        i.replaced.length ? `<span class="hint-bad">Isi diubah di file, sebagian format/gambar dari editor akan hilang:</span> ${i.replaced.map(esc).join(', ')}` : '',
         i.published && i.action === 'update' ? 'Sedang tayang: peserta tetap melihat versi lama sampai di-publish ulang.' : '',
         i.warning ? `<span class="hint-bad">${esc(i.warning)}</span>` : ''].filter(Boolean).join('<br>')}</td></tr>`).join('')}</tbody></table></div>` : ''}
       <div class="confirm-actions"><button class="btn btn-outline" data-act="close-modal">Batal</button>${r.errors.length ? '' : '<button class="btn btn-orange" data-act="course-import-commit">Simpan sebagai draft</button>'}</div>`, true);
@@ -1023,12 +1049,14 @@
         }
         case 'upload-image': await uploadImage(b.dataset.path, b); break;
         case 'remove-image': setPath(d, b.dataset.path + '.image', undefined); markDirty(); renderEditor(); break;
-        case 'preview-lesson': {
-          const i = Number(b.dataset.i), l = d.lessons[i];
-          const outline = `<aside class="learn-outline"><div class="outline-head"><span class="back-link">Pratinjau draft</span><h2>${esc(d.title || 'Course tanpa judul')}</h2></div><ol class="outline-list">${d.lessons.map((x, j) => `<li><button type="button" class="outline-item ${j === i ? 'current' : ''}" data-act="preview-lesson" data-i="${j}"><span class="outline-dot">${j + 1}</span><span>${esc(x.title || 'Modul tanpa judul')}<small>${Number(x.duration) || 0} menit</small></span></button></li>`).join('')}</ol></aside>`;
-          showModal('Pratinjau modul — tampilan peserta', `<div class="preview-stage"><div class="learn-layout">${outline}<article class="learn-main lesson-content"><div class="modal-kicker">${esc(d.category)} · Modul ${i + 1} dari ${d.lessons.length} · ${Number(l.duration) || 0} menit</div><h1 class="learn-title">${esc(l.title || 'Modul tanpa judul')}</h1>${l.intro ? `<p class="lead">${esc(l.intro)}</p>` : ''}${previewSections(l.sections) + previewDocs(l.docs)}<div class="lesson-actions"><span class="sample-note">Pratinjau draft — peserta baru melihatnya setelah Publish.</span></div></article></div></div>`, 'full');
+        case 'preview-course': {
+          if (editor.dirty && (!await confirmBox('Pratinjau memakai draft yang tersimpan. Simpan perubahanmu sebagai draft dulu? Peserta belum melihatnya sampai di-publish.', 'Simpan & buka pratinjau') || !await save())) break;
+          Object.assign(document.createElement('a'), {href: previewUrl(editor.id), target: '_blank', rel: 'noopener'}).click();
           break;
         }
+        case 'preview-lesson':
+          showModal('Pratinjau modul — tampilan peserta', lessonPreview(d, Number(b.dataset.i), 'data-act="preview-lesson"', 'Pratinjau draft — peserta baru melihatnya setelah Publish.'), 'full');
+          break;
         case 'preview-article':
           showModal('Pratinjau artikel — tampilan peserta', `<div class="preview-stage"><div class="page-narrow"><article class="article-reader page-card"><div class="modal-kicker">${esc(d.category)}</div><h1>${esc(d.title)}</h1><div class="reader-meta"><span>SPUN Learning Team</span><span>${Number(d.minutes) || 0} menit baca</span></div><p class="reader-lead">${esc(d.description)}</p>${previewSections(d.sections) + previewDocs(d.docs)}<p class="sample-note">Pratinjau draft — peserta baru melihatnya setelah Publish.</p></article></div></div>`, 'full');
           break;
@@ -1064,6 +1092,8 @@
         case 'course-export': b.disabled = true; try {await courseExport();} finally {b.disabled = false;} break;
         case 'course-import': courseImport(); break;
         case 'course-import-commit': await courseImportCommit(b); break;
+        case 'import-lesson': showImportedLesson(Number(b.dataset.c), Number(b.dataset.i)); break;
+        case 'import-back': showCourseImportPreview(importing.result); break;
         case 'score-sort': {
           const st = location.hash.startsWith('#scores/') ? sf.qsort : sf.sort, k = b.dataset.key;
           if (st.key === k) st.dir *= -1; else {st.key = k; st.dir = k === 'name' ? 1 : -1;}

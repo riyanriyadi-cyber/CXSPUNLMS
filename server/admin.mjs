@@ -2,7 +2,8 @@
 // Hanya dipanggil oleh app.mjs setelah memastikan user.role === 'admin' (dicek dari database setiap request).
 import {randomUUID} from 'node:crypto';
 import {json, fail, sql, protectMutation, bodyJSON, HttpError} from './http.mjs';
-import {KINDS, ID_RE, normalize, forPublish, slugify, mediaPrefix} from './content.mjs';
+import {KINDS, ID_RE, normalize, forPublish, courseView, slugify, mediaPrefix} from './content.mjs';
+import {safeCatalog} from './core.mjs';
 import {buildRaport, parsePeriod} from './raport.mjs';
 import {loadCatalog} from './catalog.mjs';
 import {onboardingOverview, saveSettings, updateUserOnboarding} from './onboarding.mjs';
@@ -91,6 +92,16 @@ export async function adminApi(request, {db, user, origin, config, admin}) {
     }
     if ((m = path.match(/^\/api\/admin\/content\/(course|quiz|article|sop)\/([a-z0-9-]+)$/)) && method === 'GET') {
       return json({item: full(await getItem(db, m[1], m[2]))});
+    }
+    // Pratinjau sebagai peserta: draft course + quiz yang ditautkan (termasuk yang belum tayang), tanpa kunci jawaban. Hanya membaca.
+    if ((m = path.match(/^\/api\/admin\/preview\/course\/([a-z0-9-]+)$/)) && method === 'GET') {
+      const row = await getItem(db, 'course', m[1]);
+      const linked = (await sql(db, "SELECT id,draft FROM content_items WHERE kind='quiz' AND draft->>'course'=? ORDER BY sort_order, created_at, id", m[1]).all()).results;
+      const view = safeCatalog({
+        courses: [{...courseView(normalize('course', parseJson(row.draft), ctx)), id: m[1]}],
+        quizzes: linked.map(q => ({...normalize('quiz', parseJson(q.draft), ctx), id: q.id})).filter(q => q.questions.length), articles: []
+      });
+      return json({status: status(row), course: view.courses[0], quizzes: view.quizzes});
     }
     if ((m = path.match(/^\/api\/admin\/content\/(course|quiz|article|sop)$/)) && method === 'POST') {
       const kind = m[1], body = await bodyJSON(request, 512 * 1024);

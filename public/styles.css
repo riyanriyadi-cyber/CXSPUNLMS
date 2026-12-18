@@ -356,3 +356,9 @@ body.dv-open{overflow:hidden}
 .drive-video .video-ext{display:inline-flex;align-items:center;gap:5px;align-self:flex-end;margin-top:6px;font-size:11.5px;color:#8a9387;text-decoration:none}
 .drive-video .video-ext:hover{color:#d16527}
 .drive-video .video-ext .icon{width:12px;height:12px}
+/* ---- v4.4: mode pratinjau admin ---- */
+.preview-bar{position:fixed;left:calc(var(--sidebar) + 24px);right:24px;bottom:18px;z-index:24;display:flex;align-items:center;justify-content:space-between;gap:14px 20px;background:var(--ink);color:#e6ebe3;border-radius:14px;padding:12px 14px 12px 20px;font-size:12.5px;line-height:1.6;box-shadow:0 10px 36px rgba(21,36,26,.28)}
+.preview-bar b{display:block;color:#fff;font-size:13px}.preview-bar.bad{background:#8e3423}.preview-bar .btn{flex:none}
+.is-preview .app-shell{padding-bottom:96px}.is-preview .toast{bottom:104px}
+@media(max-width:760px){.preview-bar{left:12px;right:12px;bottom:12px}}
+@media print{.preview-bar{display:none}}

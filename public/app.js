@@ -1,6 +1,16 @@
 (async () => {
   'use strict';
   const bootstrap = await window.hubReady;
+  // Pratinjau admin (/?preview=ID#course/ID): aplikasi peserta dengan isi draft. Tidak ada yang dikirim ke server; progres hanya disimulasikan di halaman ini.
+  const previewId = bootstrap.profile.role==='admin'&&new URLSearchParams(location.search).get('preview')||'';
+  let previewError='';
+  if(previewId)try{
+    const p=await window.hubRequest('/api/admin/preview/course/'+encodeURIComponent(previewId)),cat=bootstrap.catalog,st=bootstrap.state,at=cat.courses.findIndex(c=>c.id===p.course.id);
+    if(at<0)cat.courses.push(p.course);else cat.courses[at]=p.course;
+    cat.quizzes=[...cat.quizzes.filter(q=>q.course!==p.course.id&&!p.quizzes.some(x=>x.id===q.id)),...p.quizzes];
+    st.progress[p.course.id]=[];st.enrolled=st.enrolled.filter(x=>x!==p.course.id);st.savedCourses=st.savedCourses.filter(x=>x!==p.course.id);
+    for(const q of p.quizzes){delete st.results[q.id];delete st.pending?.[q.id];}
+  }catch(e){previewError=e.message||'Pratinjau belum dapat dimuat.';}
   const {courses, quizzes, articles} = bootstrap.catalog, sops = bootstrap.catalog.sops || [];
   const profile = bootstrap.profile;
   const $ = (q, root=document) => root.querySelector(q);
@@ -127,7 +137,18 @@
   let state = bootstrap.state;
   const firstName=esc(profile.name.split(' ')[0]||'Learner');
   let mutationQueue=Promise.resolve();
+  function simulate(path,data){
+    const s=structuredClone(state),[,,kind,id,,index]=path.split('/'),add=(list,x)=>{if(!list.includes(x))list.push(x);};
+    if(path.endsWith('/enroll'))add(s.enrolled,id);
+    else if(path.endsWith('/complete'))add(s.progress[id]||=[],Number(index));
+    else if(kind==='bookmarks'){const k=data.kind==='course'?'savedCourses':'savedArticles';s[k]=s[k].filter(x=>x!==data.id);if(data.saved)s[k].push(data.id);}
+    else if(path.endsWith('/read'))add(s.readArticles,id);
+    else throw new Error('Mode pratinjau: jawaban quiz tidak dikirim atau dinilai.');
+    state=s;return {state};
+  }
+  const savedNote=text=>previewId?'Mode pratinjau: tidak disimpan ke akun.':text;
   async function mutate(path,data={}){
+    if(previewId)return simulate(path,data);
     const operation=mutationQueue.then(async()=>{
       const status=$('#sync-status');status.textContent='Menyimpan…';status.classList.remove('sync-error');
       try{const payload=await window.hubRequest(path,{method:'POST',body:JSON.stringify(data)});const wasActive=state.onboarding?.active;state=payload.state;if(wasActive&&state.onboarding?.status==='completed')setTimeout(()=>celebrateOnboarding(true),900);status.textContent='Tersimpan';return payload;}
@@ -136,7 +157,7 @@
     mutationQueue=operation.catch(()=>{});return operation;
   }
   const completed=c=>(state.progress[c.id]||[]).length;
-  const progress=c=>Math.round(completed(c)/c.lessons.length*100);
+  const progress=c=>c.lessons.length?Math.round(completed(c)/c.lessons.length*100):0;
   const stats=()=>({enrolled:state.enrolled.length,finished:courses.filter(c=>completed(c)===c.lessons.length).length,active:courses.filter(c=>completed(c)>0&&completed(c)<c.lessons.length).length,quizzes:Object.keys(state.results).length,time:state.activity.reduce((sum,a)=>sum+a.minutes,0),week:state.activity.filter(a=>a.date>=weekStart()).length});
   let route='dashboard',courseTab='all',courseCategory='all',courseQuery='',courseSort='recommended',articleTab='all',articleCategory='all',articleQuery='',quizTab='all',quizSession=null,currentArticle=null;
   let quizResult=null,pendingHash=null,lastHash=location.hash;
@@ -214,7 +235,7 @@
   function renderCourseDone(c){const all=completed(c)===c.lessons.length,q=quizzes.find(q=>q.course===c.id),r=q&&state.results[q.id];
     main.innerHTML=`<div class="content-fade page-narrow">${backLink('course/'+c.id,'Detail course')}<div class="page-card done-card"><div class="done-icon">${icon(all?'trophy':'module')}</div><div class="modal-kicker">${c.title}</div><h1>${all?`Selamat, ${firstName}! Course selesai.`:'Hampir selesai!'}</h1><p>${all?`Kamu sudah menyelesaikan ${c.lessons.length} modul. Langkah kecil yang konsisten membawa pertumbuhan besar.`:`Masih ada ${c.lessons.length-completed(c)} modul yang belum ditandai selesai.`}</p><div class="done-actions">${q?`<a class="btn btn-orange" href="#quiz/${q.id}">${r?'Coba quiz lagi':'Kerjakan quiz'} ${icon('arrow')}</a>`:''}<a class="btn btn-outline" href="#course/${c.id}">Detail course</a><a class="btn btn-outline" href="#course">Jelajahi course lain</a></div></div></div>`;}
   async function finishLesson(id,index){const c=courses.find(c=>c.id===id);if(!c?.lessons[index])return;const fresh=!(state.progress[id]||[]).includes(index);if(fresh)await mutate(`/api/courses/${id}/lessons/${index}/complete`,{lessonId:c.lessons[index].id});
-    if(index<c.lessons.length-1){go(`learn/${id}/${index+2}`);if(fresh)toast('Modul selesai. Progres tersimpan di akunmu.');}
+    if(index<c.lessons.length-1){go(`learn/${id}/${index+2}`);if(fresh)toast(savedNote('Modul selesai. Progres tersimpan di akunmu.'));}
     else{const open=c.lessons.findIndex((_,i)=>!(state.progress[id]||[]).includes(i)),rq=relatedQuiz(c);if(open>=0){go(`learn/${id}/${open+1}`);toast('Masih ada modul yang belum selesai.');}else if(rq){go(`quiz/${rq.id}`);toast('Semua modul selesai! Lanjutkan dengan quiz akhir.');}else go(`learn/${id}/selesai`);}}
   function quizIntroHtml(q){const r=state.results[q.id];return `<div class="quiz-intro"><div class="quiz-card-icon art-${q.color}">${icon('quiz')}</div><div class="modal-kicker">${q.category} · A little challenge for you</div><h1>${q.title}</h1><p>${q.description}</p><div class="quiz-info-row"><div><strong>${q.questions.length}</strong><span>${q.questions.some(x=>x.type==='essay')?esc(qMix(q)):'Pertanyaan'}</span></div><div><strong>± ${q.minutes} menit</strong><span>Estimasi pengerjaan</span></div><div><strong>80%</strong><span>Nilai kelulusan latihan</span></div></div>${r?`<p class="score-history">Skor terbaikmu <strong>${r.score}/100</strong> · ${r.attempts} percobaan dinilai</p>`:''}${state.pending?.[q.id]?`<p class="pending-note">${icon('clock')}Jawaban essay-mu sedang dinilai admin. Skor akhir akan muncul di sini dan di Raport saya.</p>`:''}<p style="margin-bottom:23px">${q.questions.some(x=>x.type==='essay')?'Pilihan ganda dinilai otomatis; essay dinilai oleh admin. Pembahasan tersedia setelah jawaban dinilai. Tidak ada batas waktu.':'Pilih satu jawaban pada setiap pertanyaan. Pembahasan tersedia setelah semua jawaban dikumpulkan. Tidak ada batas waktu.'}</p><button class="btn btn-orange" data-action="start-quiz" data-id="${q.id}">${r||state.pending?.[q.id]?'Mulai percobaan baru':'Saya siap, mulai quiz'} ${icon('arrow')}</button>${r||state.pending?.[q.id]?`<button class="btn btn-outline" data-action="last-result" data-id="${q.id}">Lihat hasil terakhir</button>`:''}</div>`;}
   const answered=v=>typeof v==='string'?v.trim().length>0:v!==null&&v!==undefined;
@@ -233,7 +254,7 @@
   function renderArticlePage(id){const a=articles.find(a=>a.id===id);if(!a)return notFound('knowledge','Knowledge Center');if(a.locked){main.innerHTML=lockedNote('Artikel');return;}currentArticle=id;const saved=state.savedArticles.includes(id),read=state.readArticles.includes(id),related=articles.filter(x=>x.id!==id&&x.category===a.category).slice(0,3);
     main.innerHTML=`<div class="content-fade page-narrow">${backLink('knowledge','Knowledge Center')}<article class="article-reader page-card"><div class="modal-kicker">${a.category}</div><h1>${a.title}</h1><div class="reader-meta"><span>SPUN Learning Team</span>${a.publishedAt?`<span>${esc(new Intl.DateTimeFormat('id-ID',{day:'numeric',month:'long',year:'numeric',timeZone:'Asia/Jakarta'}).format(new Date(a.publishedAt)))}</span>`:''}<span>${a.minutes} menit baca</span></div><div class="reader-art art-${a.color}">${art(a.art)}</div><p class="reader-lead">${a.description}</p>${a.sections.map(sectionHtml).join('')}${docsHtml(a.docs)}<div class="reader-actions"><button class="btn btn-outline" data-action="save-article" data-id="${id}" aria-pressed="${saved}">${icon('bookmark')}${saved?'Artikel disimpan':'Simpan artikel'}</button><button class="btn ${read?'btn-outline':'btn-orange'}" data-action="read-article" data-id="${id}" ${read?'disabled':''}>${icon('check')}${read?'Sudah dibaca':'Tandai dibaca'}</button></div></article>
       ${related.length?`<section class="related-reads">${sectionHeader('Bacaan terkait')}<div class="reading-items">${related.map(x=>`<a class="reading-item" href="#knowledge/${x.id}"><span class="reading-icon art-${x.color}">${icon('articles')}</span><span><h3>${x.title}</h3><p>${x.category}<span>·</span>${x.minutes} menit baca</p></span></a>`).join('')}</div></section>`:''}</div>`;}
-  async function toggleSaved(type,id){const key=type==='course'?'savedCourses':'savedArticles',was=state[key].includes(id);await mutate('/api/bookmarks',{kind:type,id,saved:!was});toast(was?'Dihapus dari daftar simpanan.':type==='course'?'Course disimpan di akunmu.':'Artikel disimpan di akunmu.');render();}
+  async function toggleSaved(type,id){const key=type==='course'?'savedCourses':'savedArticles',was=state[key].includes(id);await mutate('/api/bookmarks',{kind:type,id,saved:!was});toast(savedNote(was?'Dihapus dari daftar simpanan.':type==='course'?'Course disimpan di akunmu.':'Artikel disimpan di akunmu.'));render();}
   function openSearch(term){term=term.trim();if(!term){$('#global-search').focus();return;}const match=item=>`${item.title} ${item.description} ${item.category}`.toLowerCase().includes(term.toLowerCase());const list=[...courses.filter(match).map(c=>({...c,type:'Course',action:'course',ic:'book'})),...quizzes.filter(match).map(q=>({...q,type:'Quiz',action:'quiz',ic:'quiz'})),...articles.filter(match).map(a=>({...a,type:'Artikel',action:'article',ic:'articles'})),...sops.filter(match).map(x=>({...x,type:'SOP',action:'sop',ic:'clipboard'}))];showModal('Hasil pencarian',`<h3 style="font-size:22px;margin-bottom:10px">Hasil untuk “${esc(term)}”</h3><p class="results-count">${list.length} hasil ditemukan</p><div class="search-results">${list.length?list.map(item=>`<button class="search-result" data-action="${item.action}" data-id="${item.id}"><span>${icon(item.ic)}</span><div><h3>${item.title}</h3><p>${item.type} · ${item.category}</p></div>${icon('chevron')}</button>`).join(''):empty('Belum menemukan yang kamu cari.','Coba kata kunci seperti “empati”, “komunikasi”, atau “quality”.')}</div>`);}
   function openProfile(){const s=stats();showModal('Profil pembelajaran',`<div class="profile-modal"><span class="avatar">${esc(initials)}</span><div class="modal-kicker">Your learning journey</div><h3>${esc(profile.name)}</h3><p>${esc(profile.email)}<br>SPUN Learning Hub</p><div class="profile-summary"><div><strong>${s.finished}</strong><span>Course selesai</span></div><div><strong>${s.quizzes}</strong><span>Quiz dikerjakan</span></div><div><strong>${state.readArticles.length}</strong><span>Artikel dibaca</span></div></div><p class="sample-note">Progres, hasil quiz, dan simpanan terhubung ke akunmu.</p>${bootstrap.auth.mode==='chatgpt'?'<a class="btn btn-outline logout-button" href="/signout-with-chatgpt?return_to=%2F" target="_top">Keluar dari akun</a>':'<button class="btn btn-outline logout-button" data-action="logout">Keluar dari akun</button>'}</div>`);}
   function openHelp(){showModal('Panduan Learning Hub',`<div class="modal-kicker">Make yourself at home</div><h3>Ruang untuk belajar dan bertumbuh.</h3><p class="modal-description">Mulai dari satu topik yang ingin kamu kuasai. Semua langkah kecilmu berarti.</p><div class="help-steps">${[['dashboard','Dashboard','Pantau progres dan lanjutkan course terakhir. Ringkasan diperbarui saat kamu menyelesaikan modul atau quiz.'],['book','Course','Cari topik, buka course, lalu baca setiap modul. Tekan “Tandai selesai & lanjut” untuk mencatat progresmu.'],['quiz','Quiz','Pilih jawaban, kumpulkan, lalu lihat skor dan pembahasannya. Kamu dapat mengulang untuk memperkuat pemahaman.'],['articles','Knowledge Center','Temukan artikel berdasarkan topik. Simpan untuk dibaca lagi dan tandai artikel yang sudah selesai dibaca.']].map(([ic,t,p])=>`<section class="help-step">${icon(ic)}<h3>${t}</h3><p>${p}</p></section>`).join('')}</div><p class="sample-note">Progres, simpanan, dan skor quiz disimpan ke akunmu. Estimasi waktu belajar dihitung dari durasi modul yang sudah diselesaikan.</p>`);}
@@ -293,6 +314,10 @@
   $('#search-icon').innerHTML=icon('search');$('#bell-icon').innerHTML=icon('bell');$('.mobile-toggle').innerHTML=icon('menu');$('.mobile-toggle').setAttribute('aria-expanded','false');$('.mobile-toggle').setAttribute('aria-controls','sidebar');$('#year').textContent=new Date().getFullYear();
   const initials=profile.name.trim().split(/\s+/).slice(0,2).map(n=>n[0]).join('').toUpperCase()||'LH';
   document.querySelectorAll('.avatar').forEach(el=>el.textContent=initials);$('.profile-text strong').textContent=profile.name;$('.profile-text small').textContent=profile.role==='admin'?'Admin':'Learner';$('.topbar-avatar').setAttribute('aria-label','Buka profil '+profile.name);
+  if(previewId){
+    document.body.classList.add('is-preview');$('#sync-status').textContent='Pratinjau';
+    document.body.insertAdjacentHTML('beforeend',`<div class="preview-bar ${previewError?'bad':''}" role="status"><span><b>${previewError?'Pratinjau tidak bisa dibuka':'Mode pratinjau'}</b>${previewError?esc(previewError):'Tampilan peserta dari versi draft. Progres dan jawaban tidak disimpan.'}</span><a class="btn btn-orange" href="/admin.html#${previewError?'content/course':'edit/course/'+encodeURIComponent(previewId)}">${previewError?'Ke daftar course':'Edit course'}</a></div>`);
+  }
   routeChanged();
-  {const o=onb();let seen=null;try{seen=localStorage.getItem('onb-done-'+profile.id);}catch{}if(o.required&&o.status==='completed'&&!seen&&Date.now()-Date.parse(o.completedAt)<30*86400000)celebrateOnboarding(false);}
+  if(!previewId){const o=onb();let seen=null;try{seen=localStorage.getItem('onb-done-'+profile.id);}catch{}if(o.required&&o.status==='completed'&&!seen&&Date.now()-Date.parse(o.completedAt)<30*86400000)celebrateOnboarding(false);}
 })();
