@@ -10,6 +10,25 @@ export const LEVELS = ['Fundamental', 'Intermediate', 'Advanced'];
 export const ID_RE = /^[a-z0-9](?:[a-z0-9-]{0,58}[a-z0-9])?$/;
 export const MEDIA_BUCKET = 'lms-media';
 
+// Pengaturan per course. Default = perilaku lama, jadi course tanpa `rules` tidak berubah.
+// passScore & maxAttempts berlaku untuk quiz yang ditautkan ke course; maxAttempts 0 = tanpa batas.
+export const DEFAULT_RULES = {sequential: false, requireQuiz: false, passScore: 80, maxAttempts: 0};
+export const rulesOf = course => ({...DEFAULT_RULES, ...course?.rules});
+// Melengkapi course dengan `rules`, dan quiz dengan nilai lulus & batas percobaan dari course-nya.
+export function withRules(courses, quizzes) {
+  const list = courses.map(c => ({...c, rules: rulesOf(c)}));
+  return {courses: list, quizzes: quizzes.map(q => {
+    const {passScore, maxAttempts} = rulesOf(q.course && list.find(c => c.id === q.course));
+    return {...q, passScore, maxAttempts};
+  })};
+}
+// Course selesai = semua modul, ditambah semua quiz tertaut lulus bila diwajibkan. Quiz wajib ikut dihitung sebagai langkah progres.
+export function courseProgress(course, lessonsDone, quizzes, passed) {
+  const required = rulesOf(course).requireQuiz ? quizzes.filter(q => q.course === course.id) : [];
+  const total = course.lessons.length + required.length, done = lessonsDone + required.filter(passed).length;
+  return {required, ratio: total ? done / total : 0, complete: total > 0 && done === total};
+}
+
 const bad = message => {throw new HttpError(422, message);};
 const str = (v, max, label) => {
   if (v === undefined || v === null) return '';
@@ -164,7 +183,13 @@ export function normalize(kind, d, ctx) {
         docs: docs(l.docs, `Modul ${i + 1}`)
       };
     });
-    return {...base, level: pick(d.level, LEVELS, 'Fundamental'), art: pick(d.art, ARTS, 'conversation'), lessons};
+    const r = d.rules && typeof d.rules === 'object' ? d.rules : {};
+    const rules = {
+      sequential: r.sequential === true, requireQuiz: r.requireQuiz === true,
+      passScore: int(r.passScore, 1, 100, 'Nilai lulus quiz', DEFAULT_RULES.passScore),
+      maxAttempts: int(r.maxAttempts, 0, 50, 'Maksimal percobaan quiz', DEFAULT_RULES.maxAttempts)
+    };
+    return {...base, level: pick(d.level, LEVELS, 'Fundamental'), art: pick(d.art, ARTS, 'conversation'), rules, lessons};
   }
   if (kind === 'quiz') {
     const questions = arr(d.questions, 60, 'Pertanyaan').map((q, i) => {

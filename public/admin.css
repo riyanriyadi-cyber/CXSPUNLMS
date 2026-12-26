@@ -313,3 +313,5 @@ a.sc:hover{outline:2px solid #f7c9a6}
 .more-list button{text-align:left;background:none;border:0;border-radius:8px;padding:9px 12px;font:inherit;font-size:13px;color:#1f2b25;cursor:pointer}
 .more-list button:hover,.more-list button:focus-visible{background:#f6f7f3}
 .more-list button.danger{color:#b0412b}
+
+.rule-checks{display:grid;gap:10px;margin:0 0 16px}

@@ -200,7 +200,7 @@
   // ---------- editor ----------
   async function openEditor(kind, id) {
     if (!editor || editor.kind !== kind || editor.id !== id) {
-      const [{item}] = await Promise.all([api.get(`/api/admin/content/${kind}/${id}`), kind === 'quiz' || !items.length ? api.get('/api/admin/content').then(r => {items = r.items;}) : null]);
+      const [{item}] = await Promise.all([api.get(`/api/admin/content/${kind}/${id}`), kind === 'quiz' || kind === 'course' || !items.length ? api.get('/api/admin/content').then(r => {items = r.items;}) : null]);
       editor = {kind, id, draft: item.draft, revision: item.revision, status: item.status, publishedAt: item.publishedAt, dirty: false, error: ''};
     }
     renderEditor();
@@ -276,17 +276,34 @@
       ${some ? teamChecks('aud-team', sel, {attr: 'data-aud-team'}) : ''}${teamList?.length ? '' : '<p class="hint">Belum ada tim. Buat dulu di menu <a href="#teams">Tim</a>.</p>'}
       <small class="hint">${kind === 'course' ? 'Quiz yang ditautkan ke course ini ikut mengikuti audiensnya.' : 'Peserta di luar tim yang dipilih tidak melihat materi ini.'}</small></div>`;
   }
+  // Pengaturan per course; default = perilaku lama. Isian kosong dikembalikan ke default oleh server.
+  const RULES = {sequential: false, requireQuiz: false, passScore: 80, maxAttempts: 0};
+  function rulesCard(d) {
+    const r = d.rules = {...RULES, ...d.rules}, linked = items.filter(i => i.kind === 'quiz' && i.course === editor.id);
+    const check = (key, label, hint) => `<label class="check-row"><input type="checkbox" data-f="rules.${key}" data-bool ${r[key] ? 'checked' : ''} /><span>${label}<small>${hint}</small></span></label>`;
+    return `<section class="ed-card"><h2>Pengaturan course</h2><div class="rule-checks">
+      ${check('sequential', 'Modul harus dikerjakan berurutan', 'Modul berikutnya terbuka setelah modul sebelumnya selesai. Quiz terbuka setelah semua modul selesai.')}
+      ${check('requireQuiz', 'Quiz wajib lulus agar course selesai', 'Quiz tertaut ikut dihitung dalam progres course.')}</div>
+      <div class="form-grid"><label>Nilai lulus quiz<input data-f="rules.passScore" data-num type="number" min="1" max="100" step="1" value="${esc(r.passScore ?? '')}" placeholder="80" /><small>Skor 1–100. Mengubahnya juga memengaruhi status lulus nilai yang sudah ada.</small></label>
+      <label>Maksimal percobaan quiz<input data-f="rules.maxAttempts" data-num type="number" min="0" max="50" step="1" value="${esc(r.maxAttempts || '')}" placeholder="Tanpa batas" /><small>Kosongkan untuk tanpa batas. Percobaan yang sudah ada ikut dihitung.</small></label></div>
+      <p class="ed-note">${linked.length ? `Aturan quiz berlaku untuk: ${linked.map(q => `<b>${esc(q.title)}</b>`).join(', ')}.` : 'Belum ada quiz yang ditautkan ke course ini, jadi aturan quiz belum berpengaruh. Tautkan lewat "Course terkait" di editor quiz.'} Pengaturan berlaku setelah course di-publish.</p></section>`;
+  }
+  const quizRuleNote = d => {
+    const c = d.course && items.find(i => i.kind === 'course' && i.id === d.course), r = {...RULES, ...c?.rules};
+    return `Nilai lulus: ${r.passScore}. ${r.maxAttempts ? `Maksimal ${r.maxAttempts} percobaan.` : 'Peserta bisa mengulang tanpa batas.'} ${c ? `Diatur di <a href="#edit/course/${esc(c.id)}">Pengaturan course ${esc(c.title)}</a>.` : 'Tautkan ke course untuk mengubahnya.'}`;
+  };
   function renderEditor() {
     destroyRtes();
     const {kind, draft: d, status} = editor, K = KIND[kind];
     let body = '';
     if (kind === 'course') {
       body = `<section class="ed-card"><h2>Informasi course</h2><div class="form-grid">${fInput('Judul', 'title', {max: 140, cls: 'span-2'})}${fInput('Kategori', 'category', {max: 60, list: 'cat-list'})}${fSelect('Level', 'level', LEVELS)}${fSelect('Warna kartu', 'color', COLORS)}${fSelect('Ilustrasi', 'art', ARTS)}</div>${fText('Deskripsi', 'description', {rows: 2, max: 500})}${audienceField(kind, d)}${catList()}</section>
+        ${rulesCard(d)}
         <section class="ed-card"><div class="ed-card-head"><h2>Modul <span class="count">${d.lessons.length}</span></h2><small>Durasi course dihitung otomatis: ${d.lessons.reduce((n, l) => n + (Number(l.duration) || 0), 0)} menit</small></div>
         ${d.lessons.map((l, i) => lessonCard(l, i, d.lessons.length)).join('')}<button type="button" class="btn btn-subtle" data-act="add-lesson">+ Tambah modul</button></section>`;
     } else if (kind === 'quiz') {
       const courses = items.filter(i => i.kind === 'course');
-      body = `<section class="ed-card"><h2>Informasi quiz</h2><div class="form-grid">${fInput('Judul', 'title', {max: 140, cls: 'span-2'})}${fInput('Kategori', 'category', {max: 60, list: 'cat-list'})}${fInput('Estimasi (menit)', 'minutes', {num: true})}${fSelect('Warna kartu', 'color', COLORS)}${fSelect('Course terkait', 'course', [['', '— Tidak ada —'], ...courses.map(c => [c.id, c.title + (c.status === 'draft' ? ' (belum tayang)' : '')])], {rerender: true})}</div>${fText('Deskripsi', 'description', {rows: 2, max: 500})}${audienceField(kind, d)}${catList()}<p class="ed-note">Nilai lulus latihan: 80. Peserta bisa mengulang tanpa batas.</p></section>
+      body = `<section class="ed-card"><h2>Informasi quiz</h2><div class="form-grid">${fInput('Judul', 'title', {max: 140, cls: 'span-2'})}${fInput('Kategori', 'category', {max: 60, list: 'cat-list'})}${fInput('Estimasi (menit)', 'minutes', {num: true})}${fSelect('Warna kartu', 'color', COLORS)}${fSelect('Course terkait', 'course', [['', '— Tidak ada —'], ...courses.map(c => [c.id, c.title + (c.status === 'draft' ? ' (belum tayang)' : '')])], {rerender: true})}</div>${fText('Deskripsi', 'description', {rows: 2, max: 500})}${audienceField(kind, d)}${catList()}<p class="ed-note">${quizRuleNote(d)}</p></section>
         <section class="ed-card"><div class="ed-card-head"><h2>Pertanyaan <span class="count">${d.questions.length}</span></h2></div>${d.questions.map((q, i) => questionCard(q, i, d.questions.length)).join('')}<button type="button" class="btn btn-subtle" data-act="add-question">+ Pilihan ganda</button> <button type="button" class="btn btn-subtle" data-act="add-question" data-type="essay">+ Essay</button></section>`;
     } else if (kind === 'sop') {
       body = `<section class="ed-card"><h2>Informasi SOP</h2><div class="form-grid">${fInput('Judul', 'title', {max: 140, cls: 'span-2'})}${fInput('Kategori', 'category', {max: 60, list: 'cat-list', ph: 'mis. Pengajuan, Dokumen, Komplain, Refund'})}</div>${fText('Ringkasan (opsional)', 'description', {rows: 2, max: 500})}
@@ -498,7 +515,7 @@
     const d = await api.get(`/api/admin/users/${id}`);
     showModal(d.user.name, `<p class="subtitle">${esc(d.user.email)} · ${d.articlesRead} artikel dibaca</p>
       <h3 class="ed-subhead">Progres course</h3><div class="progress-list">${d.courses.map(c => {const p = c.total ? Math.round(c.done / c.total * 100) : 0; return `<div class="progress-row"><span>${esc(c.title)}</span><div class="progress-track"><span style="width:${p}%"></span></div><b>${c.done}/${c.total}</b></div>`;}).join('') || '<p>Belum ada course tayang.</p>'}</div>
-      <h3 class="ed-subhead">Quiz</h3><table class="admin-table compact"><thead><tr><th>Quiz</th><th>Skor terbaik</th><th>Percobaan</th><th>Terakhir</th></tr></thead><tbody>${d.quizzes.map(q => `<tr><td>${esc(q.title)}</td><td>${q.best === null ? '—' : `<b class="${q.best >= 80 ? 'pass' : 'fail'}">${q.best}</b>`}</td><td>${q.attempts}</td><td>${fmtDate(q.last)}</td></tr>`).join('')}</tbody></table>`, true);
+      <h3 class="ed-subhead">Quiz</h3><table class="admin-table compact"><thead><tr><th>Quiz</th><th>Skor terbaik</th><th>Percobaan</th><th>Terakhir</th></tr></thead><tbody>${d.quizzes.map(q => `<tr><td>${esc(q.title)}</td><td>${q.best === null ? '—' : `<b class="${q.best >= q.passScore ? 'pass' : 'fail'}">${q.best}</b>`}</td><td>${q.attempts}</td><td>${fmtDate(q.last)}</td></tr>`).join('')}</tbody></table>`, true);
   }
 
   // ---------- raport peserta ----------
@@ -538,8 +555,8 @@
     && `${u.name} ${u.email}`.toLowerCase().includes(sf.q.trim().toLowerCase()));
   const visibleQuizzes = d => d.quizzes.filter(q => (!sf.category || q.category === sf.category) && (!sf.team || !(q.teams || []).length || (sf.team !== '__none' && q.teams.includes(sf.team))));
   const cellOf = (d, uid, qid) => d.cells[uid]?.[qid] || null;
-  const userStats = (d, u, qs) => {const v = qs.map(q => cellOf(d, u.id, q.id)).filter(c => c && c.best !== null); return {done: v.length, passed: v.filter(c => c.best >= 80).length, avg: v.length ? Math.round(v.reduce((s, c) => s + c.best, 0) / v.length) : null};};
-  const quizStats = (d, q, us) => {const all = us.map(u => cellOf(d, u.id, q.id)).filter(Boolean), v = all.filter(c => c.best !== null); return {done: all.length, pending: all.filter(c => c.pending).length, passed: v.filter(c => c.best >= 80).length, avg: v.length ? Math.round(v.reduce((s, c) => s + c.best, 0) / v.length) : null, attempts: all.reduce((s, c) => s + c.attempts, 0)};};
+  const userStats = (d, u, qs) => {const v = qs.map(q => cellOf(d, u.id, q.id)).filter(c => c && c.best !== null); return {done: v.length, passed: qs.filter(q => (cellOf(d, u.id, q.id)?.best ?? -1) >= q.passScore).length, avg: v.length ? Math.round(v.reduce((s, c) => s + c.best, 0) / v.length) : null};};
+  const quizStats = (d, q, us) => {const all = us.map(u => cellOf(d, u.id, q.id)).filter(Boolean), v = all.filter(c => c.best !== null); return {done: all.length, pending: all.filter(c => c.pending).length, passed: v.filter(c => c.best >= q.passScore).length, avg: v.length ? Math.round(v.reduce((s, c) => s + c.best, 0) / v.length) : null, attempts: all.reduce((s, c) => s + c.attempts, 0)};};
   const cmp = (a, b, dir) => (a === null || a === undefined) ? 1 : (b === null || b === undefined) ? -1 : (typeof a === 'string' ? a.localeCompare(b, 'id') : a - b) * dir;
   const sortHead = (label, key, state, cls = '') => {const on = state.key === key; return `<th class="${cls}" aria-sort="${on ? (state.dir > 0 ? 'ascending' : 'descending') : 'none'}"><button type="button" class="sort-btn" data-act="score-sort" data-key="${esc(key)}">${label}<span aria-hidden="true">${on ? (state.dir > 0 ? '▲' : '▼') : '↕'}</span></button></th>`;};
   function scoreFilters(withCategory) {
@@ -575,10 +592,10 @@
       const c = cellOf(d, u.id, q.id);
       if (!c) return '<td class="sc-cell"><span class="sc sc-none" title="Belum mengerjakan">—</span></td>';
       if (c.best === null) return `<td class="sc-cell"><a class="sc sc-wait" href="#grading" title="${esc(u.name)} · ${esc(q.title)}: essay menunggu penilaian">⏳</a></td>`;
-      const pass = c.best >= 80, tip = `${u.name} · ${q.title}: terbaik ${c.best}, terakhir ${c.last}, ${c.attempts} percobaan, ${fmtDate(c.lastAt)}${pass ? ' · Lulus' : ' · Belum lulus'}${c.pending ? ` · ${c.pending} menunggu penilaian` : ''}`;
+      const pass = c.best >= q.passScore, tip = `${u.name} · ${q.title}: terbaik ${c.best}, terakhir ${c.last}, ${c.attempts} percobaan, ${fmtDate(c.lastAt)}${pass ? ' · Lulus' : ' · Belum lulus'}${c.pending ? ` · ${c.pending} menunggu penilaian` : ''}`;
       return `<td class="sc-cell"><a class="sc ${pass ? 'sc-pass' : 'sc-fail'}" href="#raport/${u.id}" title="${esc(tip)}" aria-label="${esc(tip)}">${c.best}${pass ? CHECK : ''}</a>${c.attempts > 1 ? `<small class="sc-tries">${c.attempts}×</small>` : ''}${c.pending ? '<small class="sc-tries" title="Menunggu penilaian">⏳</small>' : ''}</td>`;
     };
-    body.innerHTML = `<p class="score-meta">${us.length} peserta · ${qs.length} quiz · skor terbaik, lulus ≥ 80 (✓) · angka kecil = jumlah percobaan · ⏳ = essay menunggu penilaian</p>
+    body.innerHTML = `<p class="score-meta">${us.length} peserta · ${qs.length} quiz · skor terbaik, ✓ = lulus sesuai nilai minimal quiz · angka kecil = jumlah percobaan · ⏳ = essay menunggu penilaian</p>
       ${us.length ? `<div class="score-wrap"><table class="score-matrix"><thead><tr>${sortHead('Peserta', 'name', sf.sort, 'sm-user')}
         ${qs.map(q => {const on = sf.sort.key === 'q:' + q.id; return `<th class="sm-q" aria-sort="${on ? (sf.sort.dir > 0 ? 'ascending' : 'descending') : 'none'}"><a href="#scores/${esc(q.id)}" title="Detail: ${esc(q.title)}">${esc(q.title)}</a><button type="button" class="sort-btn mini-sort" data-act="score-sort" data-key="q:${esc(q.id)}" aria-label="Urutkan menurut ${esc(q.title)}">${on ? (sf.sort.dir > 0 ? '▲' : '▼') : '↕'}</button></th>`;}).join('')}
         ${sortHead('Lulus', 'passed', sf.sort, 'sm-num')}${sortHead('Rata-rata', 'avg', sf.sort, 'sm-num')}</tr></thead>
@@ -594,7 +611,7 @@
   }
   function quizRows(d, q) {
     const us = visibleUsers(d), k = sf.qsort.key;
-    const val = u => {const c = cellOf(d, u.id, q.id); return k === 'name' ? u.name : !c ? null : k === 'status' ? (c.best >= 80 ? 1 : 0) : k === 'lastAt' ? new Date(c.lastAt).getTime() : c[k];};
+    const val = u => {const c = cellOf(d, u.id, q.id); return k === 'name' ? u.name : !c ? null : k === 'status' ? (c.best >= q.passScore ? 1 : 0) : k === 'lastAt' ? new Date(c.lastAt).getTime() : c[k];};
     return us.sort((a, b) => cmp(val(a), val(b), sf.qsort.dir) || a.name.localeCompare(b.name, 'id'));
   }
   function renderQuizScoreBody() {
@@ -602,8 +619,8 @@
     if (!q) {$('#score-body').innerHTML = '<div class="raport-empty">Quiz tidak ditemukan atau sudah tidak tayang.</div>'; $('#qs-head').innerHTML = ''; return;}
     const us = visibleUsers(d), st = quizStats(d, q, us), rows = quizRows(d, q);
     $('#breadcrumb').textContent = 'Admin · Nilai Quiz';
-    $('#qs-head').innerHTML = heading(esc(q.category || 'Quiz'), esc(q.title), `${q.questions} pertanyaan · lulus ≥ 80`, '<button class="btn btn-outline" data-act="scores-csv">Unduh CSV</button>');
-    const chip = c => !c ? '<span class="st st-draft">Belum mengerjakan</span>' : c.best === null ? '<span class="st st-changed">Menunggu penilaian</span>' : c.best >= 80 ? `<span class="st st-live sc-status">${CHECK}Lulus</span>` : '<span class="st st-changed">Belum lulus</span>';
+    $('#qs-head').innerHTML = heading(esc(q.category || 'Quiz'), esc(q.title), `${q.questions} pertanyaan · lulus ≥ ${q.passScore}`, '<button class="btn btn-outline" data-act="scores-csv">Unduh CSV</button>');
+    const chip = c => !c ? '<span class="st st-draft">Belum mengerjakan</span>' : c.best === null ? '<span class="st st-changed">Menunggu penilaian</span>' : c.best >= q.passScore ? `<span class="st st-live sc-status">${CHECK}Lulus</span>` : '<span class="st st-changed">Belum lulus</span>';
     $('#score-body').innerHTML = `<section class="stats-grid score-stats">${[['Sudah mengerjakan', `${st.done}<em>/${us.length}</em>`], ['Lulus', st.passed], ['Rata-rata skor terbaik', st.avg ?? '—'], ['Total percobaan', st.attempts + (st.pending ? ` <em>· ${st.pending} menunggu</em>` : '')]].map(([l, v]) => `<div class="stat-card"><div><div class="stat-label">${l}</div><div class="stat-value">${v}</div></div></div>`).join('')}</section>
       ${rows.length ? `<div class="table-wrap"><table class="admin-table"><thead><tr>${sortHead('Peserta', 'name', sf.qsort)}${sortHead('Skor terbaik', 'best', sf.qsort)}${sortHead('Skor terakhir', 'last', sf.qsort)}${sortHead('Percobaan', 'attempts', sf.qsort)}${sortHead('Status', 'status', sf.qsort)}${sortHead('Terakhir dikerjakan', 'lastAt', sf.qsort)}<th class="col-actions">Raport</th></tr></thead><tbody>
       ${rows.map(u => {const c = cellOf(d, u.id, q.id); return `<tr><td><span class="row-title">${esc(u.name)}</span><small>${esc(u.email)}${u.role === 'admin' ? ' · Admin' : ''}${u.status === 'disabled' ? ' · Nonaktif' : ''}</small></td><td><b>${c?.best ?? '—'}</b></td><td>${c?.last ?? '—'}</td><td>${c ? c.attempts : 0}</td><td>${chip(c)}</td><td><span class="when">${c ? fmtDate(c.lastAt) : '—'}</span></td><td class="col-actions"><a class="btn btn-outline" href="#raport/${u.id}">Raport</a></td></tr>`;}).join('')}</tbody></table></div>` : '<div class="raport-empty">Tidak ada peserta yang cocok dengan filter.</div>'}`;
@@ -634,7 +651,7 @@
     if (location.hash.startsWith('#scores/')) {
       const q = d.quizzes.find(x => x.id === decodeURIComponent(location.hash.split('/')[1])); if (!q) return;
       saveCsv([['Nama', 'Email', 'Tim', 'Status akun', 'Skor terbaik', 'Skor terakhir', 'Percobaan', 'Status quiz', 'Terakhir dikerjakan'],
-        ...quizRows(d, q).map(u => {const c = cellOf(d, u.id, q.id); return [u.name, u.email, (u.teams || []).map(teamName).join('; '), status(u), c?.best ?? '', c?.last ?? '', c?.attempts ?? 0, !c ? 'Belum mengerjakan' : c.best === null ? 'Menunggu penilaian' : c.best >= 80 ? 'Lulus' : 'Belum lulus', c ? fmtDate(c.lastAt) : ''];})], `nilai-${q.id}-${day}.csv`);
+        ...quizRows(d, q).map(u => {const c = cellOf(d, u.id, q.id); return [u.name, u.email, (u.teams || []).map(teamName).join('; '), status(u), c?.best ?? '', c?.last ?? '', c?.attempts ?? 0, !c ? 'Belum mengerjakan' : c.best === null ? 'Menunggu penilaian' : c.best >= q.passScore ? 'Lulus' : 'Belum lulus', c ? fmtDate(c.lastAt) : ''];})], `nilai-${q.id}-${day}.csv`);
     } else {
       const qs = visibleQuizzes(d);
       saveCsv([['Nama', 'Email', 'Tim', 'Status akun', ...qs.map(q => q.title), 'Quiz lulus', 'Rata-rata skor terbaik'],
@@ -651,7 +668,7 @@
     const avg = report.courses.length ? Math.round(report.courses.reduce((s, c) => s + c.avgProgress, 0) / report.courses.length) : 0;
     const passed = report.quizzes.reduce((s, q) => s + q.passed, 0);
     main.innerHTML = `<div class="content-fade">${heading('Pantau perkembangan', 'Laporan', `Data per ${fmtDate(report.generatedAt)}. Hanya materi yang sedang tayang yang dihitung.`, `<select id="report-team" aria-label="Filter tim">${teamOptions(reportTeam)}</select><button class="btn btn-outline" data-act="csv">Unduh CSV peserta</button>`)}
-      <section class="stats-grid">${[['Akun aktif', learners, 'termasuk yang belum aktivasi'], ['Aktif 30 hari terakhir', active30, 'menyelesaikan modul atau quiz'], ['Rata-rata progres course', avg + '%', 'dari peserta yang mengikuti'], ['Quiz lulus', passed, 'kombinasi peserta × quiz, skor ≥ 80']].map(([l, v, n]) => `<div class="stat-card"><div><div class="stat-label">${l}</div><div class="stat-value">${v}</div><div class="stat-trend">${n}</div></div></div>`).join('')}</section>
+      <section class="stats-grid">${[['Akun aktif', learners, 'termasuk yang belum aktivasi'], ['Aktif 30 hari terakhir', active30, 'menyelesaikan modul atau quiz'], ['Rata-rata progres course', avg + '%', 'dari peserta yang mengikuti'], ['Quiz lulus', passed, 'kombinasi peserta × quiz yang lulus']].map(([l, v, n]) => `<div class="stat-card"><div><div class="stat-label">${l}</div><div class="stat-value">${v}</div><div class="stat-trend">${n}</div></div></div>`).join('')}</section>
       <h2 class="report-h">Course</h2><div class="table-wrap"><table class="admin-table"><thead><tr><th>Course</th><th>Modul</th><th>Diikuti</th><th>Selesai</th><th>Rata-rata progres</th></tr></thead><tbody>
       ${report.courses.map(c => `<tr><td>${esc(c.title)}</td><td>${c.lessons}</td><td>${c.enrolled}</td><td>${c.completed}</td><td><div class="progress-row inline"><div class="progress-track"><span style="width:${c.avgProgress}%"></span></div><b>${c.avgProgress}%</b></div></td></tr>`).join('') || '<tr><td colspan="5" class="empty-row">Belum ada course tayang.</td></tr>'}</tbody></table></div>
       <h2 class="report-h">Quiz</h2><div class="table-wrap"><table class="admin-table"><thead><tr><th>Quiz</th><th>Peserta</th><th>Lulus</th><th>Rata-rata skor terbaik</th><th>Total percobaan</th></tr></thead><tbody>
@@ -689,7 +706,7 @@
     const ordered = [...chosen.map(id => cs.find(c => c.id === id)).filter(Boolean), ...cs.filter(c => !chosen.includes(c.id))];
     const scopeTabs = teamList?.length ? `<div class="seg-tabs onb-scope" role="tablist">${[['', 'Semua tim'], ...teamList.map(t => [t.id, t.name])].map(([k, l]) => {const n = k ? (onbDraft.byTeam[k] || []).length : onbDraft.courses.length; return `<button type="button" role="tab" class="seg-tab ${onbScope === k ? 'active' : ''}" aria-selected="${onbScope === k}" data-act="onb-scope" data-f="${esc(k)}">${esc(l)}${n ? ` <span class="nav-badge quiet">${n}</span>` : ''}</button>`;}).join('')}</div>
       <p class="hint">${onbScope ? `Course tambahan khusus anggota <b>${esc(teamName(onbScope))}</b>, selain course di tab "Semua tim".` : 'Course wajib untuk semua peserta onboarding. Pilih tab tim untuk menambah course khusus tim.'}</p>` : '';
-    main.innerHTML = `<div class="content-fade">${heading('Karyawan baru', 'Onboarding', `Peserta yang di-assign hanya bisa membuka course onboarding sampai semua modul selesai dan quiz-nya lulus (≥ 80). Tenggat ${dayLabel(settings.days)} dihitung sejak login pertama. Lewat tenggat tidak memblokir akses, hanya ditandai Terlambat.`)}
+    main.innerHTML = `<div class="content-fade">${heading('Karyawan baru', 'Onboarding', `Peserta yang di-assign hanya bisa membuka course onboarding sampai semua modul selesai dan quiz-nya lulus. Tenggat ${dayLabel(settings.days)} dihitung sejak login pertama. Lewat tenggat tidak memblokir akses, hanya ditandai Terlambat.`)}
       <section class="onb-settings"><h2>Course wajib</h2>${scopeTabs}
         ${onbData.programTotal ? '' : '<p class="onb-warn">Belum ada course onboarding yang tayang, jadi peserta yang di-assign belum dikunci. Pilih minimal satu course yang sudah di-publish.</p>'}
         <form id="onb-settings-form"><ol class="onb-course-pick">${ordered.map(c => {const inAll = onbScope && onbDraft.courses.includes(c.id), ok = visible(c); return `<li><label class="${ok && !inAll ? '' : 'disabled'}"><input type="checkbox" name="course" data-onb-course value="${esc(c.id)}" ${chosen.includes(c.id) || inAll ? 'checked' : ''} ${ok && !inAll ? '' : 'disabled'} /><span><b>${esc(c.title)}</b><small>${c.lessons} modul · ${c.quizzes.length ? `quiz wajib lulus: ${c.quizzes.map(q => esc(q.title)).join(', ')}` : 'tanpa quiz'}${inAll ? ' · sudah wajib untuk semua tim' : ok ? '' : ' · tidak terlihat oleh tim ini (atur audiens course)'}</small><span class="team-chips">${teamChips(c.teams)}</span></span></label></li>`;}).join('') || '<li class="empty-row">Belum ada course yang tayang.</li>'}</ol>
@@ -741,7 +758,7 @@
     const tabs = `<div class="seg-tabs" role="tablist">${[['pending', 'Menunggu penilaian'], ['graded', 'Sudah dinilai']].map(([k, l]) => `<a role="tab" class="seg-tab ${tab === k ? 'active' : ''}" aria-selected="${tab === k}" href="#grading${k === 'graded' ? '/graded' : ''}">${l}${k === 'pending' && pendingCount ? ` <span class="nav-badge">${pendingCount}</span>` : ''}</a>`).join('')}</div>`;
     main.innerHTML = `<div class="content-fade">${heading('Quiz essay', 'Penilaian', 'Jawaban essay peserta dinilai di sini. Skor akhir baru muncul di quiz, raport, dan Nilai Quiz setelah disimpan.', `<select id="grading-team" aria-label="Filter tim">${teamOptions(gradingTeam, 'Semua tim', true)}</select>`)}${tabs}
       ${list.length ? `<div class="table-wrap"><table class="admin-table"><thead><tr><th>Peserta</th><th>Quiz</th><th>Dikirim</th>${tab === 'graded' ? '<th>Skor</th><th>Dinilai</th>' : ''}<th class="col-actions">Aksi</th></tr></thead><tbody>
-      ${list.map(a => `<tr><td><span class="row-title">${esc(a.name)}</span><small>${esc(a.email)}</small><div class="team-chips">${teamChips(a.teams, '')}</div></td><td>${esc(a.quizTitle || a.quizId)}</td><td><span class="when">${fmtDate(a.createdAt)}</span></td>${tab === 'graded' ? `<td><b>${a.score}</b>${a.score >= 80 ? ` <span class="st st-live">Lulus</span>` : ''}</td><td><span class="when">${fmtDate(a.gradedAt)}${a.grader ? ' · ' + esc(a.grader) : ''}</span></td>` : ''}<td class="col-actions"><a class="btn ${tab === 'pending' ? 'btn-orange' : 'btn-outline'}" href="#grading/${a.userId}/${a.attemptId}">${tab === 'pending' ? 'Nilai' : 'Lihat / ubah'}</a></td></tr>`).join('')}</tbody></table></div>`
+      ${list.map(a => `<tr><td><span class="row-title">${esc(a.name)}</span><small>${esc(a.email)}</small><div class="team-chips">${teamChips(a.teams, '')}</div></td><td>${esc(a.quizTitle || a.quizId)}</td><td><span class="when">${fmtDate(a.createdAt)}</span></td>${tab === 'graded' ? `<td><b>${a.score}</b>${a.score >= a.passScore ? ` <span class="st st-live">Lulus</span>` : ''}</td><td><span class="when">${fmtDate(a.gradedAt)}${a.grader ? ' · ' + esc(a.grader) : ''}</span></td>` : ''}<td class="col-actions"><a class="btn ${tab === 'pending' ? 'btn-orange' : 'btn-outline'}" href="#grading/${a.userId}/${a.attemptId}">${tab === 'pending' ? 'Nilai' : 'Lihat / ubah'}</a></td></tr>`).join('')}</tbody></table></div>`
       : `<div class="raport-empty">${tab === 'pending' ? 'Tidak ada jawaban essay yang menunggu penilaian. 🎉' : 'Belum ada essay yang dinilai.'}</div>`}</div>`;
   }
   let grading = null;
@@ -768,7 +785,7 @@
       if (r.type === 'essay') {const v = $(`[data-grade="${i}"]`).value; if (v === '') missing++; else earned += Number(v) || 0;} else earned += r.earned || 0;
     });
     const score = Math.round(earned / max * 100);
-    box.innerHTML = `Total <b>${pts(earned)}</b> / ${pts(max)} poin · skor <b>${missing ? '—' : score}</b>/100 ${missing ? `<small>${missing} essay belum diberi nilai</small>` : score >= 80 ? '<span class="st st-live">Lulus</span>' : '<span class="st st-changed">Belum lulus</span>'}`;
+    box.innerHTML = `Total <b>${pts(earned)}</b> / ${pts(max)} poin · skor <b>${missing ? '—' : score}</b>/100 ${missing ? `<small>${missing} essay belum diberi nilai</small>` : score >= grading.passScore ? '<span class="st st-live">Lulus</span>' : '<span class="st st-changed">Belum lulus</span>'}`;
   }
   main.addEventListener('input', e => {if (e.target.dataset?.grade !== undefined) updateGradeTotal();});
   main.addEventListener('input', e => {if (e.target.dataset?.docUrl !== undefined) {const h = e.target.parentElement.querySelector('.doc-detect'); if (h) h.textContent = docHint(e.target.value.trim());}});

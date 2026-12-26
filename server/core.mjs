@@ -28,6 +28,14 @@ export function safeCatalog(catalog, lock = null) {
 }
 const LOCKED = 'Materi ini terbuka setelah onboarding selesai. Selesaikan dulu course onboarding-mu.';
 
+// Course berurutan: modul terbuka bila sudah selesai atau semua modul sebelumnya selesai; quiz terbuka setelah semua modul selesai.
+async function missingBefore(db, userId, course, index) {
+  if (!course?.rules.sequential) return null;
+  const done = new Set((await sql(db, 'SELECT lesson_id FROM lesson_progress WHERE user_id=? AND course_id=?', userId, course.id).all()).results.map(r => r.lesson_id));
+  if (done.has(course.lessons[index]?.id)) return null;
+  return course.lessons.slice(0, index).find(l => !done.has(l.id)) || null;
+}
+
 const find = (list, id, message) => list.find(x => x.id === id) || fail(404, message);
 
 export async function learningState(db, userId, catalog) {
@@ -68,11 +76,11 @@ export async function learningState(db, userId, catalog) {
 }
 
 // Untuk peserta: rubrik essay baru ditampilkan (sebagai pembahasan) setelah dinilai.
-export function attemptResult(record) {
+export function attemptResult(record, passScore = 80) {
   const pending = record.status === 'pending';
   const review = parseJson(record.review).map(r => r.type === 'essay' ? (({rubric, ...rest}) => pending ? rest : {...rest, why: rubric || ''})(r) : r);
   return escapeDeep({
-    id: record.attempt_id, status: record.status || 'graded', score: record.score, passed: !pending && record.score >= 80,
+    id: record.attempt_id, status: record.status || 'graded', score: record.score, passed: !pending && record.score >= passScore,
     correct: review.filter(r => r.type !== 'essay' && r.correct).length, total: review.length,
     mcTotal: review.filter(r => r.type !== 'essay').length, essays: review.filter(r => r.type === 'essay').length,
     earnedPoints: record.earned_points === null || record.earned_points === undefined ? null : Number(record.earned_points), maxPoints: record.max_points ?? null,
@@ -103,6 +111,8 @@ export async function api(request, {db, user, origin}) {
       const lesson = typeof data.lessonId === 'string' ? c.lessons.find(l => l.id === data.lessonId) : c.lessons[Number(m[2])];
       if (!lesson) fail(404, 'Modul tidak ditemukan. Muat ulang halaman.');
       if (lock && !lock.courses.has(c.id)) fail(403, LOCKED);
+      const before = await missingBefore(db, user.id, c, c.lessons.indexOf(lesson));
+      if (before) fail(403, `Course ini harus dikerjakan berurutan. Selesaikan dulu modul "${before.title}".`);
       await db.batch([
         sql(db, 'INSERT INTO enrollments(user_id,course_id,created_at) VALUES(?,?,?) ON CONFLICT DO NOTHING', user.id, c.id, now),
         sql(db, 'INSERT INTO lesson_progress(user_id,course_id,lesson_id,completed_at) VALUES(?,?,?,?) ON CONFLICT DO NOTHING', user.id, c.id, lesson.id, now)
@@ -121,6 +131,14 @@ export async function api(request, {db, user, origin}) {
       const q = find(catalog.quizzes, m[1], 'Quiz tidak ditemukan.'), data = await bodyJSON(request, 256 * 1024);
       if (lock && !lock.quizzes.has(q.id)) fail(403, LOCKED);
       if (typeof data.attemptId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(data.attemptId)) fail(422, 'ID percobaan tidak valid.');
+      // Pengiriman ulang percobaan yang sudah tercatat (gangguan jaringan) tidak dihitung lagi.
+      const sent = await sql(db, 'SELECT 1 AS x FROM quiz_attempts WHERE user_id=? AND attempt_id=?', user.id, data.attemptId).first();
+      if (!sent) {
+        const course = catalog.courses.find(c => c.id === q.course);
+        const before = course && await missingBefore(db, user.id, course, course.lessons.length);
+        if (before) fail(403, `Quiz ini terbuka setelah semua modul selesai. Selesaikan dulu modul "${before.title}".`);
+        if (q.maxAttempts && Number((await sql(db, 'SELECT count(*) AS n FROM quiz_attempts WHERE user_id=? AND quiz_id=?', user.id, q.id).first()).n) >= q.maxAttempts) fail(403, `Batas ${q.maxAttempts} percobaan untuk quiz ini sudah habis. Hubungi admin bila perlu kesempatan tambahan.`);
+      }
       const validAnswer = (v, question) => question.type === 'essay'
         ? typeof v === 'string' && v.trim().length > 0 && v.length <= 5000
         : Number.isInteger(v) && v >= 0 && v < question.options.length;
@@ -138,11 +156,11 @@ export async function api(request, {db, user, origin}) {
         user.id, data.attemptId, q.id, score, hasEssay ? 'pending' : 'graded', maxPoints, mcEarned, JSON.stringify(data.answers), JSON.stringify(review), q.version, now).run();
       const record = await sql(db, 'SELECT * FROM quiz_attempts WHERE user_id=? AND attempt_id=?', user.id, data.attemptId).first();
       if (record.quiz_id !== q.id || record.answers !== JSON.stringify(data.answers)) fail(409, 'ID percobaan telah digunakan untuk jawaban yang berbeda.');
-      return json({result: attemptResult(record), state: await stateNow()});
+      return json({result: attemptResult(record, q.passScore), state: await stateNow()});
     } else if (method === 'GET' && (m = path.match(/^\/api\/quizzes\/([a-z0-9-]+)\/attempts$/))) {
       const q = find(catalog.quizzes, m[1], 'Quiz tidak ditemukan.');
       const records = await sql(db, 'SELECT * FROM quiz_attempts WHERE user_id=? AND quiz_id=? ORDER BY created_at DESC LIMIT 50', user.id, q.id).all();
-      return json({attempts: records.results.map(attemptResult)});
+      return json({attempts: records.results.map(r => attemptResult(r, q.passScore))});
     } else fail(404, 'Endpoint tidak ditemukan.');
     return json({state: await stateNow()});
   } catch (error) {

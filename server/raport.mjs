@@ -3,6 +3,7 @@
 // Data dikembalikan sebagai teks mentah; frontend wajib meng-escape saat menampilkan.
 import {sql, fail} from './http.mjs';
 import {loadCatalog} from './catalog.mjs';
+import {courseProgress} from './content.mjs';
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const iso = v => v == null ? null : v instanceof Date ? v.toISOString() : new Date(v).toISOString();
@@ -47,9 +48,12 @@ export async function buildRaport(db, userId, period, catalog) {
     const period = rows.filter(x => inPeriod(x.completed_at));
     for (const x of period) lessonEvents.push({at: x.completed_at, minutes: byId.get(x.lesson_id).duration});
     const done = cumulative.length, total = c.lessons.length;
+    // Percobaan pertama yang lulus (sampai akhir periode) menentukan kapan quiz wajib terpenuhi.
+    const passedAt = q => a.results.find(x => x.quiz_id === q.id && x.status !== 'pending' && x.score >= q.passScore && upToEnd(x.created_at))?.created_at;
+    const prog = courseProgress(c, done, catalog.quizzes, passedAt);
     courses.push({
-      id: c.id, title: c.title, category: c.category, done, total, percent: total ? Math.round(done / total * 100) : 0,
-      startedAt: iso(startedAt), completedAt: done === total && total ? iso(Math.max(...cumulative.map(x => t(x.completed_at)))) : null,
+      id: c.id, title: c.title, category: c.category, done, total, percent: Math.round(prog.ratio * 100), quizRequired: prog.required.length, quizPassed: prog.required.filter(passedAt).length,
+      startedAt: iso(startedAt), completedAt: prog.complete ? iso(Math.max(...cumulative.map(x => t(x.completed_at)), ...prog.required.map(q => t(passedAt(q))))) : null,
       lessonsInPeriod: period.length, minutesInPeriod: period.reduce((s, x) => s + byId.get(x.lesson_id).duration, 0)
     });
   }
@@ -60,7 +64,7 @@ export async function buildRaport(db, userId, period, catalog) {
     if (!all.length) return null;
     const rows = all.filter(x => x.status !== 'pending'), pending = all.length - rows.length;
     const best = rows.length ? Math.max(...rows.map(x => x.score)) : null, last = rows[rows.length - 1];
-    return {id: q.id, title: q.title, category: q.category, best, last: last ? last.score : null, attempts: all.length, pending, passed: best !== null && best >= 80, firstAt: iso(all[0].created_at), lastAt: iso(all[all.length - 1].created_at)};
+    return {id: q.id, title: q.title, category: q.category, best, last: last ? last.score : null, attempts: all.length, pending, passed: best !== null && best >= q.passScore, passScore: q.passScore, firstAt: iso(all[0].created_at), lastAt: iso(all[all.length - 1].created_at)};
   }).filter(Boolean);
 
   const articles = r.results.filter(x => inPeriod(x.read_at)).map(x => {

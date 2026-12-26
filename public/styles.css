@@ -362,3 +362,10 @@ body.dv-open{overflow:hidden}
 .is-preview .app-shell{padding-bottom:96px}.is-preview .toast{bottom:104px}
 @media(max-width:760px){.preview-bar{left:12px;right:12px;bottom:12px}}
 @media print{.preview-bar{display:none}}
+
+/* Pengaturan course: modul/quiz yang belum terbuka */
+.lesson-row.is-locked,.outline-item.is-locked{cursor:not-allowed;opacity:.6}
+.outline-item.is-locked:hover{background:none}
+.rule-note{display:flex;gap:8px;align-items:flex-start;font-size:12px;line-height:1.6;color:#6d786e;background:#f8f9f5;border-radius:10px;padding:10px 12px;margin:0 0 14px}
+.rule-note .icon{width:15px;height:15px;flex:none;margin-top:2px}
+.quiz-info-row:has(>:nth-child(4)){grid-template-columns:repeat(2,minmax(0,1fr))}

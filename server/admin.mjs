@@ -2,7 +2,7 @@
 // Hanya dipanggil oleh app.mjs setelah memastikan user.role === 'admin' (dicek dari database setiap request).
 import {randomUUID} from 'node:crypto';
 import {json, fail, sql, protectMutation, bodyJSON, HttpError} from './http.mjs';
-import {KINDS, ID_RE, normalize, forPublish, courseView, slugify, mediaPrefix} from './content.mjs';
+import {KINDS, ID_RE, normalize, forPublish, courseView, slugify, mediaPrefix, withRules, rulesOf, courseProgress} from './content.mjs';
 import {safeCatalog} from './core.mjs';
 import {buildRaport, parsePeriod} from './raport.mjs';
 import {loadCatalog} from './catalog.mjs';
@@ -16,6 +16,9 @@ const EMAIL_RE = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z
 const NAME_RE = /^[\p{L}\p{N} .,'()-]{2,80}$/u;
 const IMAGE_TYPES = {'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif'};
 
+// Nilai lulus sebuah percobaan (alias a) menurut course yang ditautkan; tanpa course atau pengaturan = 80.
+const PASS_SQL = `COALESCE((SELECT (c.published->'rules'->>'passScore')::int FROM content_items q JOIN content_items c ON c.kind='course' AND c.id=q.published->>'course' WHERE q.kind='quiz' AND q.id=a.quiz_id),80)`;
+
 function status(row) {
   if (!row.published_at) return 'draft';
   return row.revision > row.published_revision ? 'changed' : 'published';
@@ -23,7 +26,7 @@ function status(row) {
 function summary(row) {
   const d = parseJson(row.draft);
   return {
-    kind: row.kind, id: row.id, title: d.title || '(tanpa judul)', category: d.category || '', teams: d.teams || [], course: d.course || '',
+    kind: row.kind, id: row.id, title: d.title || '(tanpa judul)', category: d.category || '', teams: d.teams || [], course: d.course || '', ...(row.kind === 'course' ? {rules: rulesOf(d)} : {}),
     count: row.kind === 'course' ? d.lessons?.length || 0 : row.kind === 'quiz' ? d.questions?.length || 0 : row.kind === 'sop' ? (d.docs || []).filter(x => x.url || x.ref).length + (d.sections?.length || 0) : d.sections?.length || 0, active: d.active !== false,
     status: status(row), revision: row.revision, sortOrder: row.sort_order,
     updatedAt: iso(row.updated_at), publishedAt: iso(row.published_at), updatedBy: row.updated_by_name || null
@@ -45,7 +48,7 @@ async function userList(db) {
       COALESCE(u.onboarding_required,false) AS ob_required, u.onboarding_started_at AS ob_started, u.onboarding_due_at AS ob_due, u.onboarding_completed_at AS ob_done,
       (SELECT count(*) FROM enrollments e WHERE e.user_id=au.id) AS courses_enrolled,
       (SELECT count(*) FROM lesson_progress p WHERE p.user_id=au.id) AS lessons_completed,
-      (SELECT count(DISTINCT quiz_id) FROM quiz_attempts a WHERE a.user_id=au.id AND a.score>=80) AS quizzes_passed,
+      (SELECT count(DISTINCT quiz_id) FROM quiz_attempts a WHERE a.user_id=au.id AND a.score>=${PASS_SQL}) AS quizzes_passed,
       (SELECT max(x) FROM (SELECT max(completed_at) AS x FROM lesson_progress p WHERE p.user_id=au.id
          UNION ALL SELECT max(created_at) FROM quiz_attempts a WHERE a.user_id=au.id) s) AS last_activity
     FROM auth.users au LEFT JOIN users u ON u.id=au.id ORDER BY lower(COALESCE(u.name, au.email))`).all();
@@ -75,7 +78,9 @@ async function catalogFor(db, userId) {
 
 async function publishedCatalogLite(db) {
   const rows = await sql(db, 'SELECT kind,id,published FROM content_items WHERE published IS NOT NULL ORDER BY sort_order, created_at, id').all();
-  return rows.results.map(r => ({kind: r.kind, id: r.id, ...parseJson(r.published)}));
+  const list = rows.results.map(r => ({kind: r.kind, id: r.id, ...parseJson(r.published)}));
+  const ruled = withRules(list.filter(x => x.kind === 'course'), list.filter(x => x.kind === 'quiz'));
+  return [...ruled.courses, ...ruled.quizzes, ...list.filter(x => x.kind !== 'course' && x.kind !== 'quiz')];
 }
 
 export async function adminApi(request, {db, user, origin, config, admin}) {
@@ -97,10 +102,9 @@ export async function adminApi(request, {db, user, origin, config, admin}) {
     if ((m = path.match(/^\/api\/admin\/preview\/course\/([a-z0-9-]+)$/)) && method === 'GET') {
       const row = await getItem(db, 'course', m[1]);
       const linked = (await sql(db, "SELECT id,draft FROM content_items WHERE kind='quiz' AND draft->>'course'=? ORDER BY sort_order, created_at, id", m[1]).all()).results;
-      const view = safeCatalog({
-        courses: [{...courseView(normalize('course', parseJson(row.draft), ctx)), id: m[1]}],
-        quizzes: linked.map(q => ({...normalize('quiz', parseJson(q.draft), ctx), id: q.id})).filter(q => q.questions.length), articles: []
-      });
+      const view = safeCatalog({...withRules(
+        [{...courseView(normalize('course', parseJson(row.draft), ctx)), id: m[1]}],
+        linked.map(q => ({...normalize('quiz', parseJson(q.draft), ctx), id: q.id})).filter(q => q.questions.length)), articles: []});
       return json({status: status(row), course: view.courses[0], quizzes: view.quizzes});
     }
     if ((m = path.match(/^\/api\/admin\/content\/(course|quiz|article|sop)$/)) && method === 'POST') {
@@ -223,7 +227,7 @@ export async function adminApi(request, {db, user, origin, config, admin}) {
       });
       const quizzes = catalog.filter(q => q.kind === 'quiz').map(q => {
         const x = a.results.find(x => x.quiz_id === q.id);
-        return {id: q.id, title: q.title, best: x ? Number(x.best) : null, attempts: x ? Number(x.attempts) : 0, last: iso(x?.last)};
+        return {id: q.id, title: q.title, passScore: q.passScore, best: x ? Number(x.best) : null, attempts: x ? Number(x.attempts) : 0, last: iso(x?.last)};
       });
       return json({user: {id: u.id, name: u.name, email: u.email, teams: await teamIdsOf(db, u.id)}, courses, quizzes, articlesRead: Number(r.n)});
     }
@@ -265,7 +269,7 @@ export async function adminApi(request, {db, user, origin, config, admin}) {
       }
       const users = (await userList(db)).map(({id, name, email, role, status, teams}) => ({id, name, email, role, status, teams}));
       const full = await loadCatalog(db);
-      return json({quizzes: catalog.map(q => ({id: q.id, title: q.title, category: q.category, questions: q.questions.length, teams: audienceOf(q, 'quiz', full)})), users, cells, period: {from: period.fromDay, to: period.toDay}, generatedAt: new Date().toISOString()});
+      return json({quizzes: catalog.map(q => ({id: q.id, title: q.title, category: q.category, questions: q.questions.length, passScore: q.passScore, teams: audienceOf(q, 'quiz', full)})), users, cells, period: {from: period.fromDay, to: period.toDay}, generatedAt: new Date().toISOString()});
     }
 
     // ---------- Laporan ----------
@@ -291,13 +295,15 @@ export async function adminApi(request, {db, user, origin, config, admin}) {
         for (const x of p.results) if (x.course_id === c.id && ids.has(x.lesson_id)) per.set(x.user_id, (per.get(x.user_id) || 0) + 1);
         const enrolled = new Set(e.results.filter(x => x.course_id === c.id).map(x => x.user_id));
         for (const u of per.keys()) enrolled.add(u);
-        const completed = [...per.values()].filter(n => n === c.lessons.length).length;
-        const avg = enrolled.size ? Math.round([...enrolled].reduce((s, u) => s + (per.get(u) || 0) / c.lessons.length, 0) / enrolled.size * 100) : 0;
+        const quizzes = catalog.filter(q => q.kind === 'quiz');
+        const each = [...enrolled].map(u => courseProgress(c, per.get(u) || 0, quizzes, q => a.results.some(x => x.user_id === u && x.quiz_id === q.id && Number(x.best) >= q.passScore)));
+        const completed = each.filter(p => p.complete).length;
+        const avg = each.length ? Math.round(each.reduce((s, p) => s + p.ratio, 0) / each.length * 100) : 0;
         return {id: c.id, title: c.title, lessons: c.lessons.length, enrolled: enrolled.size, completed, avgProgress: avg};
       });
       const quizzes = catalog.filter(q => q.kind === 'quiz').map(q => {
         const rows = a.results.filter(x => x.quiz_id === q.id);
-        return {id: q.id, title: q.title, takers: rows.length, passed: rows.filter(x => Number(x.best) >= 80).length, avgBest: rows.length ? Math.round(rows.reduce((s, x) => s + Number(x.best), 0) / rows.length) : null, attempts: rows.reduce((s, x) => s + Number(x.attempts), 0)};
+        return {id: q.id, title: q.title, takers: rows.length, passed: rows.filter(x => Number(x.best) >= q.passScore).length, avgBest: rows.length ? Math.round(rows.reduce((s, x) => s + Number(x.best), 0) / rows.length) : null, attempts: rows.reduce((s, x) => s + Number(x.attempts), 0)};
       });
       return json({courses, quizzes, users: allUsers, team: team || null, generatedAt: new Date().toISOString()});
     }
@@ -309,16 +315,16 @@ export async function adminApi(request, {db, user, origin, config, admin}) {
     }
     if (path === '/api/admin/grading' && method === 'GET') {
       const graded = url.searchParams.get('status') === 'graded';
-      const rows = await sql(db, `SELECT a.user_id,a.attempt_id,a.quiz_id,a.created_at,a.graded_at,a.score,a.status,u.name,u.email,g.name AS grader,${QUIZ_TITLE} AS quiz_title
+      const rows = await sql(db, `SELECT a.user_id,a.attempt_id,a.quiz_id,a.created_at,a.graded_at,a.score,a.status,${PASS_SQL} AS pass_score,u.name,u.email,g.name AS grader,${QUIZ_TITLE} AS quiz_title
         FROM quiz_attempts a JOIN users u ON u.id=a.user_id LEFT JOIN users g ON g.id=a.graded_by LEFT JOIN content_items ci ON ci.kind='quiz' AND ci.id=a.quiz_id
         WHERE ${graded ? "a.status='graded' AND a.review LIKE '%\"type\":\"essay\"%'" : "a.status='pending'"}
         ORDER BY ${graded ? 'a.graded_at DESC NULLS LAST' : 'a.created_at ASC'} LIMIT 200`).all();
       const tm = await teamsByUser(db);
-      return json({items: rows.results.map(r => ({teams: tm[r.user_id] || [], userId: r.user_id, attemptId: r.attempt_id, quizId: r.quiz_id, quizTitle: r.quiz_title, name: r.name, email: r.email, createdAt: iso(r.created_at), gradedAt: iso(r.graded_at), score: r.score, status: r.status, grader: r.grader}))});
+      return json({items: rows.results.map(r => ({teams: tm[r.user_id] || [], userId: r.user_id, attemptId: r.attempt_id, quizId: r.quiz_id, quizTitle: r.quiz_title, name: r.name, email: r.email, createdAt: iso(r.created_at), gradedAt: iso(r.graded_at), score: r.score, passScore: Number(r.pass_score), status: r.status, grader: r.grader}))});
     }
     if ((m = path.match(/^\/api\/admin\/grading\/([0-9a-f-]{36})\/([0-9a-f-]{36})$/))) {
       const [, uid, aid] = m;
-      const rec = await sql(db, `SELECT a.*,u.name,u.email,g.name AS grader,${QUIZ_TITLE} AS quiz_title FROM quiz_attempts a JOIN users u ON u.id=a.user_id LEFT JOIN users g ON g.id=a.graded_by LEFT JOIN content_items ci ON ci.kind='quiz' AND ci.id=a.quiz_id WHERE a.user_id=? AND a.attempt_id=?`, uid, aid).first() || fail(404, 'Percobaan quiz tidak ditemukan.');
+      const rec = await sql(db, `SELECT a.*,${PASS_SQL} AS pass_score,u.name,u.email,g.name AS grader,${QUIZ_TITLE} AS quiz_title FROM quiz_attempts a JOIN users u ON u.id=a.user_id LEFT JOIN users g ON g.id=a.graded_by LEFT JOIN content_items ci ON ci.kind='quiz' AND ci.id=a.quiz_id WHERE a.user_id=? AND a.attempt_id=?`, uid, aid).first() || fail(404, 'Percobaan quiz tidak ditemukan.');
       const review = parseJson(rec.review);
       if (!review.some(r => r.type === 'essay')) fail(409, 'Percobaan ini tidak berisi essay.');
       if (method === 'POST') {
@@ -339,7 +345,7 @@ export async function adminApi(request, {db, user, origin, config, admin}) {
         return json({ok: true, score, pending: Number((await sql(db, "SELECT count(*) AS n FROM quiz_attempts WHERE status='pending'").first()).n)});
       }
       if (method === 'GET') return json({attempt: {
-        userId: uid, attemptId: aid, quizId: rec.quiz_id, quizTitle: rec.quiz_title, name: rec.name, email: rec.email, status: rec.status, score: rec.score,
+        userId: uid, attemptId: aid, quizId: rec.quiz_id, quizTitle: rec.quiz_title, name: rec.name, email: rec.email, status: rec.status, score: rec.score, passScore: Number(rec.pass_score),
         earnedPoints: rec.earned_points === null ? null : Number(rec.earned_points), maxPoints: rec.max_points, createdAt: iso(rec.created_at), gradedAt: iso(rec.graded_at), grader: rec.grader, review
       }});
     }

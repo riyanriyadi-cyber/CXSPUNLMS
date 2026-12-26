@@ -1,6 +1,6 @@
 // Program onboarding karyawan baru: paket course wajib dengan tenggat.
 // Selama onboarding aktif, peserta hanya bisa membuka course onboarding (dan quiz yang ditautkan ke course itu).
-// Selesai = semua modul selesai + semua quiz course itu lulus (skor ≥ 80, sudah dinilai).
+// Selesai = semua modul selesai + semua quiz course itu lulus (sesuai nilai lulus course-nya, sudah dinilai).
 import {sql, fail} from './http.mjs';
 import {teamIdsOf, teamsByUser, scopeCatalog} from './teams.mjs';
 
@@ -41,14 +41,14 @@ export async function saveSettings(db, body, catalogIds, userId, teamIds = []) {
 export function program(settings, catalog, teams = []) {
   const ids = [...new Set([...settings.courses, ...teams.flatMap(t => settings.byTeam[t] || [])])];
   return ids.map(id => catalog.courses.find(c => c.id === id)).filter(Boolean)
-    .map(c => ({id: c.id, title: c.title, lessons: c.lessons.map(l => l.id), quizzes: catalog.quizzes.filter(q => q.course === c.id).map(q => ({id: q.id, title: q.title}))}));
+    .map(c => ({id: c.id, title: c.title, lessons: c.lessons.map(l => l.id), quizzes: catalog.quizzes.filter(q => q.course === c.id).map(q => ({id: q.id, title: q.title, passScore: q.passScore}))}));
 }
 
 // progress: {courseId: Set(lessonId)}, best: {quizId: skor terbaik dinilai}, pending: {quizId: n}
 function evaluate(prog, progress, best, pending) {
   const courses = prog.map(c => {
     const lessonsDone = c.lessons.filter(id => progress[c.id]?.has(id)).length;
-    const quizzes = c.quizzes.map(q => ({id: q.id, title: q.title, best: best[q.id] ?? null, passed: (best[q.id] ?? -1) >= 80, pending: (pending[q.id] || 0) > 0}));
+    const quizzes = c.quizzes.map(q => ({id: q.id, title: q.title, passScore: q.passScore, best: best[q.id] ?? null, passed: (best[q.id] ?? -1) >= q.passScore, pending: (pending[q.id] || 0) > 0}));
     return {id: c.id, title: c.title, lessonsDone, lessonsTotal: c.lessons.length, quizzes, done: lessonsDone === c.lessons.length && quizzes.every(q => q.passed)};
   });
   return {courses, done: courses.filter(c => c.done).length, total: courses.length};

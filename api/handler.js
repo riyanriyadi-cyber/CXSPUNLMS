@@ -23346,6 +23346,20 @@ var ARTS = ["conversation", "listening", "quality", "journey", "documents", "own
 var LEVELS = ["Fundamental", "Intermediate", "Advanced"];
 var ID_RE = /^[a-z0-9](?:[a-z0-9-]{0,58}[a-z0-9])?$/;
 var MEDIA_BUCKET = "lms-media";
+var DEFAULT_RULES = { sequential: false, requireQuiz: false, passScore: 80, maxAttempts: 0 };
+var rulesOf = (course) => ({ ...DEFAULT_RULES, ...course?.rules });
+function withRules(courses, quizzes) {
+  const list = courses.map((c) => ({ ...c, rules: rulesOf(c) }));
+  return { courses: list, quizzes: quizzes.map((q) => {
+    const { passScore, maxAttempts } = rulesOf(q.course && list.find((c) => c.id === q.course));
+    return { ...q, passScore, maxAttempts };
+  }) };
+}
+function courseProgress(course, lessonsDone, quizzes, passed) {
+  const required = rulesOf(course).requireQuiz ? quizzes.filter((q) => q.course === course.id) : [];
+  const total = course.lessons.length + required.length, done = lessonsDone + required.filter(passed).length;
+  return { required, ratio: total ? done / total : 0, complete: total > 0 && done === total };
+}
 var bad = (message) => {
   throw new HttpError(422, message);
 };
@@ -23511,7 +23525,14 @@ function normalize(kind, d, ctx) {
         docs: docs(l.docs, `Modul ${i + 1}`)
       };
     });
-    return { ...base, level: pick(d.level, LEVELS, "Fundamental"), art: pick(d.art, ARTS, "conversation"), lessons };
+    const r = d.rules && typeof d.rules === "object" ? d.rules : {};
+    const rules = {
+      sequential: r.sequential === true,
+      requireQuiz: r.requireQuiz === true,
+      passScore: int(r.passScore, 1, 100, "Nilai lulus quiz", DEFAULT_RULES.passScore),
+      maxAttempts: int(r.maxAttempts, 0, 50, "Maksimal percobaan quiz", DEFAULT_RULES.maxAttempts)
+    };
+    return { ...base, level: pick(d.level, LEVELS, "Fundamental"), art: pick(d.art, ARTS, "conversation"), rules, lessons };
   }
   if (kind === "quiz") {
     const questions = arr(d.questions, 60, "Pertanyaan").map((q, i) => {
@@ -23602,7 +23623,7 @@ async function loadCatalog(db) {
   const rows2 = await sql(db, "SELECT kind,id,published,published_at FROM content_items WHERE published IS NOT NULL ORDER BY sort_order, created_at, id").all();
   const catalog = { courses: [], quizzes: [], articles: [], sops: [] };
   for (const r of rows2.results) catalog[LIST[r.kind]]?.push({ ...parseJson(r.published), id: r.id, version: iso(r.published_at) });
-  return catalog;
+  return { ...catalog, ...withRules(catalog.courses, catalog.quizzes) };
 }
 
 // server/raport.mjs
@@ -23654,15 +23675,19 @@ async function buildRaport(db, userId, period, catalog) {
     const period2 = rows2.filter((x) => inPeriod(x.completed_at));
     for (const x of period2) lessonEvents.push({ at: x.completed_at, minutes: byId.get(x.lesson_id).duration });
     const done = cumulative.length, total = c.lessons.length;
+    const passedAt = (q) => a.results.find((x) => x.quiz_id === q.id && x.status !== "pending" && x.score >= q.passScore && upToEnd(x.created_at))?.created_at;
+    const prog = courseProgress(c, done, catalog.quizzes, passedAt);
     courses.push({
       id: c.id,
       title: c.title,
       category: c.category,
       done,
       total,
-      percent: total ? Math.round(done / total * 100) : 0,
+      percent: Math.round(prog.ratio * 100),
+      quizRequired: prog.required.length,
+      quizPassed: prog.required.filter(passedAt).length,
       startedAt: iso2(startedAt),
-      completedAt: done === total && total ? iso2(Math.max(...cumulative.map((x) => t(x.completed_at)))) : null,
+      completedAt: prog.complete ? iso2(Math.max(...cumulative.map((x) => t(x.completed_at)), ...prog.required.map((q) => t(passedAt(q))))) : null,
       lessonsInPeriod: period2.length,
       minutesInPeriod: period2.reduce((s, x) => s + byId.get(x.lesson_id).duration, 0)
     });
@@ -23673,7 +23698,7 @@ async function buildRaport(db, userId, period, catalog) {
     if (!all.length) return null;
     const rows2 = all.filter((x) => x.status !== "pending"), pending = all.length - rows2.length;
     const best = rows2.length ? Math.max(...rows2.map((x) => x.score)) : null, last = rows2[rows2.length - 1];
-    return { id: q.id, title: q.title, category: q.category, best, last: last ? last.score : null, attempts: all.length, pending, passed: best !== null && best >= 80, firstAt: iso2(all[0].created_at), lastAt: iso2(all[all.length - 1].created_at) };
+    return { id: q.id, title: q.title, category: q.category, best, last: last ? last.score : null, attempts: all.length, pending, passed: best !== null && best >= q.passScore, passScore: q.passScore, firstAt: iso2(all[0].created_at), lastAt: iso2(all[all.length - 1].created_at) };
   }).filter(Boolean);
   const articles = r.results.filter((x) => inPeriod(x.read_at)).map((x) => {
     const art = catalog.articles.find((a2) => a2.id === x.article_id);
@@ -23855,12 +23880,12 @@ async function saveSettings(db, body, catalogIds, userId, teamIds = []) {
 }
 function program(settings, catalog, teams = []) {
   const ids = [.../* @__PURE__ */ new Set([...settings.courses, ...teams.flatMap((t) => settings.byTeam[t] || [])])];
-  return ids.map((id) => catalog.courses.find((c) => c.id === id)).filter(Boolean).map((c) => ({ id: c.id, title: c.title, lessons: c.lessons.map((l) => l.id), quizzes: catalog.quizzes.filter((q) => q.course === c.id).map((q) => ({ id: q.id, title: q.title })) }));
+  return ids.map((id) => catalog.courses.find((c) => c.id === id)).filter(Boolean).map((c) => ({ id: c.id, title: c.title, lessons: c.lessons.map((l) => l.id), quizzes: catalog.quizzes.filter((q) => q.course === c.id).map((q) => ({ id: q.id, title: q.title, passScore: q.passScore })) }));
 }
 function evaluate(prog, progress, best, pending) {
   const courses = prog.map((c) => {
     const lessonsDone = c.lessons.filter((id) => progress[c.id]?.has(id)).length;
-    const quizzes = c.quizzes.map((q) => ({ id: q.id, title: q.title, best: best[q.id] ?? null, passed: (best[q.id] ?? -1) >= 80, pending: (pending[q.id] || 0) > 0 }));
+    const quizzes = c.quizzes.map((q) => ({ id: q.id, title: q.title, passScore: q.passScore, best: best[q.id] ?? null, passed: (best[q.id] ?? -1) >= q.passScore, pending: (pending[q.id] || 0) > 0 }));
     return { id: c.id, title: c.title, lessonsDone, lessonsTotal: c.lessons.length, quizzes, done: lessonsDone === c.lessons.length && quizzes.every((q) => q.passed) };
   });
   return { courses, done: courses.filter((c) => c.done).length, total: courses.length };
@@ -23987,6 +24012,12 @@ function safeCatalog(catalog, lock = null) {
   });
 }
 var LOCKED = "Materi ini terbuka setelah onboarding selesai. Selesaikan dulu course onboarding-mu.";
+async function missingBefore(db, userId, course, index) {
+  if (!course?.rules.sequential) return null;
+  const done = new Set((await sql(db, "SELECT lesson_id FROM lesson_progress WHERE user_id=? AND course_id=?", userId, course.id).all()).results.map((r) => r.lesson_id));
+  if (done.has(course.lessons[index]?.id)) return null;
+  return course.lessons.slice(0, index).find((l) => !done.has(l.id)) || null;
+}
 var find2 = (list, id, message) => list.find((x) => x.id === id) || fail(404, message);
 async function learningState(db, userId, catalog) {
   const [p, e, b2, r, a] = await Promise.all([
@@ -24030,14 +24061,14 @@ async function learningState(db, userId, catalog) {
     activity
   };
 }
-function attemptResult(record) {
+function attemptResult(record, passScore = 80) {
   const pending = record.status === "pending";
   const review = parseJson3(record.review).map((r) => r.type === "essay" ? (({ rubric, ...rest }) => pending ? rest : { ...rest, why: rubric || "" })(r) : r);
   return escapeDeep({
     id: record.attempt_id,
     status: record.status || "graded",
     score: record.score,
-    passed: !pending && record.score >= 80,
+    passed: !pending && record.score >= passScore,
     correct: review.filter((r) => r.type !== "essay" && r.correct).length,
     total: review.length,
     mcTotal: review.filter((r) => r.type !== "essay").length,
@@ -24074,6 +24105,8 @@ async function api(request, { db, user, origin }) {
       const lesson = typeof data.lessonId === "string" ? c.lessons.find((l) => l.id === data.lessonId) : c.lessons[Number(m[2])];
       if (!lesson) fail(404, "Modul tidak ditemukan. Muat ulang halaman.");
       if (lock && !lock.courses.has(c.id)) fail(403, LOCKED);
+      const before = await missingBefore(db, user.id, c, c.lessons.indexOf(lesson));
+      if (before) fail(403, `Course ini harus dikerjakan berurutan. Selesaikan dulu modul "${before.title}".`);
       await db.batch([
         sql(db, "INSERT INTO enrollments(user_id,course_id,created_at) VALUES(?,?,?) ON CONFLICT DO NOTHING", user.id, c.id, now),
         sql(db, "INSERT INTO lesson_progress(user_id,course_id,lesson_id,completed_at) VALUES(?,?,?,?) ON CONFLICT DO NOTHING", user.id, c.id, lesson.id, now)
@@ -24093,6 +24126,13 @@ async function api(request, { db, user, origin }) {
       const q = find2(catalog.quizzes, m[1], "Quiz tidak ditemukan."), data = await bodyJSON(request, 256 * 1024);
       if (lock && !lock.quizzes.has(q.id)) fail(403, LOCKED);
       if (typeof data.attemptId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(data.attemptId)) fail(422, "ID percobaan tidak valid.");
+      const sent = await sql(db, "SELECT 1 AS x FROM quiz_attempts WHERE user_id=? AND attempt_id=?", user.id, data.attemptId).first();
+      if (!sent) {
+        const course = catalog.courses.find((c) => c.id === q.course);
+        const before = course && await missingBefore(db, user.id, course, course.lessons.length);
+        if (before) fail(403, `Quiz ini terbuka setelah semua modul selesai. Selesaikan dulu modul "${before.title}".`);
+        if (q.maxAttempts && Number((await sql(db, "SELECT count(*) AS n FROM quiz_attempts WHERE user_id=? AND quiz_id=?", user.id, q.id).first()).n) >= q.maxAttempts) fail(403, `Batas ${q.maxAttempts} percobaan untuk quiz ini sudah habis. Hubungi admin bila perlu kesempatan tambahan.`);
+      }
       const validAnswer = (v, question) => question.type === "essay" ? typeof v === "string" && v.trim().length > 0 && v.length <= 5e3 : Number.isInteger(v) && v >= 0 && v < question.options.length;
       if (!Array.isArray(data.answers) || data.answers.length !== q.questions.length || data.answers.some((v, i) => !validAnswer(v, q.questions[i]))) fail(422, "Jawab semua pertanyaan (essay maksimal 5.000 karakter). Jika quiz baru diperbarui, muat ulang halaman.");
       const review = q.questions.map((question, i) => {
@@ -24121,11 +24161,11 @@ async function api(request, { db, user, origin }) {
       ).run();
       const record = await sql(db, "SELECT * FROM quiz_attempts WHERE user_id=? AND attempt_id=?", user.id, data.attemptId).first();
       if (record.quiz_id !== q.id || record.answers !== JSON.stringify(data.answers)) fail(409, "ID percobaan telah digunakan untuk jawaban yang berbeda.");
-      return json({ result: attemptResult(record), state: await stateNow() });
+      return json({ result: attemptResult(record, q.passScore), state: await stateNow() });
     } else if (method === "GET" && (m = path.match(/^\/api\/quizzes\/([a-z0-9-]+)\/attempts$/))) {
       const q = find2(catalog.quizzes, m[1], "Quiz tidak ditemukan.");
       const records = await sql(db, "SELECT * FROM quiz_attempts WHERE user_id=? AND quiz_id=? ORDER BY created_at DESC LIMIT 50", user.id, q.id).all();
-      return json({ attempts: records.results.map(attemptResult) });
+      return json({ attempts: records.results.map((r) => attemptResult(r, q.passScore)) });
     } else fail(404, "Endpoint tidak ditemukan.");
     return json({ state: await stateNow() });
   } catch (error) {
@@ -24510,6 +24550,7 @@ var parseJson4 = (v) => typeof v === "string" ? JSON.parse(v) : v;
 var EMAIL_RE = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/;
 var NAME_RE = /^[\p{L}\p{N} .,'()-]{2,80}$/u;
 var IMAGE_TYPES = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif" };
+var PASS_SQL = `COALESCE((SELECT (c.published->'rules'->>'passScore')::int FROM content_items q JOIN content_items c ON c.kind='course' AND c.id=q.published->>'course' WHERE q.kind='quiz' AND q.id=a.quiz_id),80)`;
 function status(row) {
   if (!row.published_at) return "draft";
   return row.revision > row.published_revision ? "changed" : "published";
@@ -24523,6 +24564,7 @@ function summary(row) {
     category: d.category || "",
     teams: d.teams || [],
     course: d.course || "",
+    ...row.kind === "course" ? { rules: rulesOf(d) } : {},
     count: row.kind === "course" ? d.lessons?.length || 0 : row.kind === "quiz" ? d.questions?.length || 0 : row.kind === "sop" ? (d.docs || []).filter((x) => x.url || x.ref).length + (d.sections?.length || 0) : d.sections?.length || 0,
     active: d.active !== false,
     status: status(row),
@@ -24546,7 +24588,7 @@ async function userList(db) {
       COALESCE(u.onboarding_required,false) AS ob_required, u.onboarding_started_at AS ob_started, u.onboarding_due_at AS ob_due, u.onboarding_completed_at AS ob_done,
       (SELECT count(*) FROM enrollments e WHERE e.user_id=au.id) AS courses_enrolled,
       (SELECT count(*) FROM lesson_progress p WHERE p.user_id=au.id) AS lessons_completed,
-      (SELECT count(DISTINCT quiz_id) FROM quiz_attempts a WHERE a.user_id=au.id AND a.score>=80) AS quizzes_passed,
+      (SELECT count(DISTINCT quiz_id) FROM quiz_attempts a WHERE a.user_id=au.id AND a.score>=${PASS_SQL}) AS quizzes_passed,
       (SELECT max(x) FROM (SELECT max(completed_at) AS x FROM lesson_progress p WHERE p.user_id=au.id
          UNION ALL SELECT max(created_at) FROM quiz_attempts a WHERE a.user_id=au.id) s) AS last_activity
     FROM auth.users au LEFT JOIN users u ON u.id=au.id ORDER BY lower(COALESCE(u.name, au.email))`).all();
@@ -24580,7 +24622,9 @@ async function catalogFor(db, userId) {
 }
 async function publishedCatalogLite(db) {
   const rows2 = await sql(db, "SELECT kind,id,published FROM content_items WHERE published IS NOT NULL ORDER BY sort_order, created_at, id").all();
-  return rows2.results.map((r) => ({ kind: r.kind, id: r.id, ...parseJson4(r.published) }));
+  const list = rows2.results.map((r) => ({ kind: r.kind, id: r.id, ...parseJson4(r.published) }));
+  const ruled = withRules(list.filter((x) => x.kind === "course"), list.filter((x) => x.kind === "quiz"));
+  return [...ruled.courses, ...ruled.quizzes, ...list.filter((x) => x.kind !== "course" && x.kind !== "quiz")];
 }
 async function adminApi(request, { db, user, origin, config: config2, admin }) {
   try {
@@ -24598,11 +24642,10 @@ async function adminApi(request, { db, user, origin, config: config2, admin }) {
     if ((m = path.match(/^\/api\/admin\/preview\/course\/([a-z0-9-]+)$/)) && method === "GET") {
       const row = await getItem(db, "course", m[1]);
       const linked = (await sql(db, "SELECT id,draft FROM content_items WHERE kind='quiz' AND draft->>'course'=? ORDER BY sort_order, created_at, id", m[1]).all()).results;
-      const view = safeCatalog({
-        courses: [{ ...courseView(normalize("course", parseJson4(row.draft), ctx)), id: m[1] }],
-        quizzes: linked.map((q) => ({ ...normalize("quiz", parseJson4(q.draft), ctx), id: q.id })).filter((q) => q.questions.length),
-        articles: []
-      });
+      const view = safeCatalog({ ...withRules(
+        [{ ...courseView(normalize("course", parseJson4(row.draft), ctx)), id: m[1] }],
+        linked.map((q) => ({ ...normalize("quiz", parseJson4(q.draft), ctx), id: q.id })).filter((q) => q.questions.length)
+      ), articles: [] });
       return json({ status: status(row), course: view.courses[0], quizzes: view.quizzes });
     }
     if ((m = path.match(/^\/api\/admin\/content\/(course|quiz|article|sop)$/)) && method === "POST") {
@@ -24726,7 +24769,7 @@ async function adminApi(request, { db, user, origin, config: config2, admin }) {
       });
       const quizzes = catalog.filter((q) => q.kind === "quiz").map((q) => {
         const x = a.results.find((x2) => x2.quiz_id === q.id);
-        return { id: q.id, title: q.title, best: x ? Number(x.best) : null, attempts: x ? Number(x.attempts) : 0, last: iso5(x?.last) };
+        return { id: q.id, title: q.title, passScore: q.passScore, best: x ? Number(x.best) : null, attempts: x ? Number(x.attempts) : 0, last: iso5(x?.last) };
       });
       return json({ user: { id: u.id, name: u.name, email: u.email, teams: await teamIdsOf(db, u.id) }, courses, quizzes, articlesRead: Number(r.n) });
     }
@@ -24780,7 +24823,7 @@ async function adminApi(request, { db, user, origin, config: config2, admin }) {
       }
       const users = (await userList(db)).map(({ id, name, email, role, status: status2, teams }) => ({ id, name, email, role, status: status2, teams }));
       const full2 = await loadCatalog(db);
-      return json({ quizzes: catalog.map((q) => ({ id: q.id, title: q.title, category: q.category, questions: q.questions.length, teams: audienceOf(q, "quiz", full2) })), users, cells: cells2, period: { from: period.fromDay, to: period.toDay }, generatedAt: (/* @__PURE__ */ new Date()).toISOString() });
+      return json({ quizzes: catalog.map((q) => ({ id: q.id, title: q.title, category: q.category, questions: q.questions.length, passScore: q.passScore, teams: audienceOf(q, "quiz", full2) })), users, cells: cells2, period: { from: period.fromDay, to: period.toDay }, generatedAt: (/* @__PURE__ */ new Date()).toISOString() });
     }
     if (path === "/api/admin/report" && method === "GET") {
       const team = url.searchParams.get("team") || "";
@@ -24804,13 +24847,15 @@ async function adminApi(request, { db, user, origin, config: config2, admin }) {
         for (const x of p.results) if (x.course_id === c.id && ids.has(x.lesson_id)) per.set(x.user_id, (per.get(x.user_id) || 0) + 1);
         const enrolled = new Set(e.results.filter((x) => x.course_id === c.id).map((x) => x.user_id));
         for (const u of per.keys()) enrolled.add(u);
-        const completed = [...per.values()].filter((n) => n === c.lessons.length).length;
-        const avg = enrolled.size ? Math.round([...enrolled].reduce((s, u) => s + (per.get(u) || 0) / c.lessons.length, 0) / enrolled.size * 100) : 0;
+        const quizzes2 = catalog.filter((q) => q.kind === "quiz");
+        const each = [...enrolled].map((u) => courseProgress(c, per.get(u) || 0, quizzes2, (q) => a.results.some((x) => x.user_id === u && x.quiz_id === q.id && Number(x.best) >= q.passScore)));
+        const completed = each.filter((p2) => p2.complete).length;
+        const avg = each.length ? Math.round(each.reduce((s, p2) => s + p2.ratio, 0) / each.length * 100) : 0;
         return { id: c.id, title: c.title, lessons: c.lessons.length, enrolled: enrolled.size, completed, avgProgress: avg };
       });
       const quizzes = catalog.filter((q) => q.kind === "quiz").map((q) => {
         const rows2 = a.results.filter((x) => x.quiz_id === q.id);
-        return { id: q.id, title: q.title, takers: rows2.length, passed: rows2.filter((x) => Number(x.best) >= 80).length, avgBest: rows2.length ? Math.round(rows2.reduce((s, x) => s + Number(x.best), 0) / rows2.length) : null, attempts: rows2.reduce((s, x) => s + Number(x.attempts), 0) };
+        return { id: q.id, title: q.title, takers: rows2.length, passed: rows2.filter((x) => Number(x.best) >= q.passScore).length, avgBest: rows2.length ? Math.round(rows2.reduce((s, x) => s + Number(x.best), 0) / rows2.length) : null, attempts: rows2.reduce((s, x) => s + Number(x.attempts), 0) };
       });
       return json({ courses, quizzes, users: allUsers, team: team || null, generatedAt: (/* @__PURE__ */ new Date()).toISOString() });
     }
@@ -24821,16 +24866,16 @@ async function adminApi(request, { db, user, origin, config: config2, admin }) {
     }
     if (path === "/api/admin/grading" && method === "GET") {
       const graded = url.searchParams.get("status") === "graded";
-      const rows2 = await sql(db, `SELECT a.user_id,a.attempt_id,a.quiz_id,a.created_at,a.graded_at,a.score,a.status,u.name,u.email,g.name AS grader,${QUIZ_TITLE} AS quiz_title
+      const rows2 = await sql(db, `SELECT a.user_id,a.attempt_id,a.quiz_id,a.created_at,a.graded_at,a.score,a.status,${PASS_SQL} AS pass_score,u.name,u.email,g.name AS grader,${QUIZ_TITLE} AS quiz_title
         FROM quiz_attempts a JOIN users u ON u.id=a.user_id LEFT JOIN users g ON g.id=a.graded_by LEFT JOIN content_items ci ON ci.kind='quiz' AND ci.id=a.quiz_id
         WHERE ${graded ? `a.status='graded' AND a.review LIKE '%"type":"essay"%'` : "a.status='pending'"}
         ORDER BY ${graded ? "a.graded_at DESC NULLS LAST" : "a.created_at ASC"} LIMIT 200`).all();
       const tm = await teamsByUser(db);
-      return json({ items: rows2.results.map((r) => ({ teams: tm[r.user_id] || [], userId: r.user_id, attemptId: r.attempt_id, quizId: r.quiz_id, quizTitle: r.quiz_title, name: r.name, email: r.email, createdAt: iso5(r.created_at), gradedAt: iso5(r.graded_at), score: r.score, status: r.status, grader: r.grader })) });
+      return json({ items: rows2.results.map((r) => ({ teams: tm[r.user_id] || [], userId: r.user_id, attemptId: r.attempt_id, quizId: r.quiz_id, quizTitle: r.quiz_title, name: r.name, email: r.email, createdAt: iso5(r.created_at), gradedAt: iso5(r.graded_at), score: r.score, passScore: Number(r.pass_score), status: r.status, grader: r.grader })) });
     }
     if (m = path.match(/^\/api\/admin\/grading\/([0-9a-f-]{36})\/([0-9a-f-]{36})$/)) {
       const [, uid2, aid] = m;
-      const rec = await sql(db, `SELECT a.*,u.name,u.email,g.name AS grader,${QUIZ_TITLE} AS quiz_title FROM quiz_attempts a JOIN users u ON u.id=a.user_id LEFT JOIN users g ON g.id=a.graded_by LEFT JOIN content_items ci ON ci.kind='quiz' AND ci.id=a.quiz_id WHERE a.user_id=? AND a.attempt_id=?`, uid2, aid).first() || fail(404, "Percobaan quiz tidak ditemukan.");
+      const rec = await sql(db, `SELECT a.*,${PASS_SQL} AS pass_score,u.name,u.email,g.name AS grader,${QUIZ_TITLE} AS quiz_title FROM quiz_attempts a JOIN users u ON u.id=a.user_id LEFT JOIN users g ON g.id=a.graded_by LEFT JOIN content_items ci ON ci.kind='quiz' AND ci.id=a.quiz_id WHERE a.user_id=? AND a.attempt_id=?`, uid2, aid).first() || fail(404, "Percobaan quiz tidak ditemukan.");
       const review = parseJson4(rec.review);
       if (!review.some((r) => r.type === "essay")) fail(409, "Percobaan ini tidak berisi essay.");
       if (method === "POST") {
@@ -24860,6 +24905,7 @@ async function adminApi(request, { db, user, origin, config: config2, admin }) {
         email: rec.email,
         status: rec.status,
         score: rec.score,
+        passScore: Number(rec.pass_score),
         earnedPoints: rec.earned_points === null ? null : Number(rec.earned_points),
         maxPoints: rec.max_points,
         createdAt: iso5(rec.created_at),
@@ -25071,7 +25117,7 @@ async function resolveUser(db, verified) {
   }
   return { id: verified.id, name: row.name, email: row.email, role: row.role, status: row.status };
 }
-var VERSION = "4.4.0";
+var VERSION = "4.5.0";
 function createHandler({ getDb, verifyToken, config: config2, admin }) {
   return async function handle2(request) {
     let response;

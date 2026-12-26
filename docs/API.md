@@ -51,13 +51,17 @@ Respons quiz: `{result,state}`. Jika ada essay, `result.status = "pending"`, `sc
 | --- | --- |
 | 400 | JSON/request salah |
 | 401 | Token tidak ada, tidak valid, atau kedaluwarsa |
-| 403 | Origin/header mutasi tidak sesuai |
+| 403 | Origin/header mutasi tidak sesuai, materi masih terkunci (onboarding atau course berurutan), atau batas percobaan quiz habis |
 | 404 | Endpoint atau materi tidak tersedia |
 | 409 | Konflik ID percobaan |
 | 413 | Body terlalu besar |
 | 415 | Content-Type salah |
 | 422 | Input tidak valid |
 | 500/503 | Kendala server/database atau konfigurasi Supabase belum lengkap |
+
+## Pengaturan course (`rules`)
+
+Course di katalog membawa `rules: {sequential, requireQuiz, passScore, maxAttempts}` (default `false, false, 80, 0`; `maxAttempts` 0 = tanpa batas). Setiap quiz membawa `passScore` dan `maxAttempts` dari course yang ditautkan. Pada draft course, `rules` dikirim lewat endpoint simpan draft (`passScore` 1–100, `maxAttempts` 0–50).
 
 ## API admin
 
